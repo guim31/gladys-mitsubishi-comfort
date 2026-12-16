@@ -1,0 +1,45 @@
+{
+  "_comment": "Cooling-only unit with 4 fan speeds (quiet, Low, powerful, superPowerful), no vane control, no sensor, auto mode prevented by the installer. Shape from pykumo (dlarrick/pykumo, MIT); serial, MAC and names invented.",
+  "indoorUnit": {
+    "status": {
+      "mode": "off",
+      "standby": false,
+      "spHeat": 20,
+      "spCool": 25,
+      "roomTemp": 27.5,
+      "fanSpeed": "Low",
+      "vaneDir": "auto",
+      "filterDirty": false,
+      "defrost": false
+    },
+    "profile": {
+      "numberOfFanSpeeds": 4,
+      "hasFanSpeedAuto": false,
+      "hasVaneSwing": false,
+      "hasModeDry": true,
+      "hasModeHeat": false,
+      "hasModeVent": true,
+      "hasModeAuto": false,
+      "hasVaneDir": false,
+      "maximumSetPoints": { "cool": 31, "heat": 28 },
+      "minimumSetPoints": { "cool": 19, "heat": 16 }
+    }
+  },
+  "sensors": { "0": {} },
+  "adapter": {
+    "status": {
+      "name": "Office",
+      "autoModePrevention": true,
+      "userHasModeDry": true,
+      "userHasModeHeat": false,
+      "localNetwork": {},
+      "runState": "normal"
+    },
+    "info": {
+      "serialNumber": "0000D4E5F6",
+      "macAddress": "02:00:5e:10:00:02",
+      "firmwareVersion": "00.04.21"
+    }
+  },
+  "mhk2": null
+}

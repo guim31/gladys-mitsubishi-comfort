@@ -32,15 +32,23 @@ pushing.
 
 ```
 index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
+src/app.js                        registers every SDK handler, returns the hub (tests use the same wiring)
+src/hub.js                        KumoHub: key matching, probes, polling timer, states, commands, triggers
+src/devices.js                    unit <-> Gladys device: capabilities, features, values, commands
+src/kumo/token.js                 request signature (port of pykumo `_token`)
+src/kumo/client.js                local HTTP client: one request at a time per adapter, retries, errors
+src/kumo/unit.js                  what a probe and a poll read (branches and attribute lists of pykumo)
+src/kumo/cloud.js                 one-time key retrieval from the Kumo cloud (v3 API + Socket.IO polling)
 src/scenes.js                     scene action handlers (manifest `scene_actions`)
-src/widgets.js                    dashboard widget handlers (manifest `widgets`)
+src/widgets.js                    dashboard widget (manifest `widgets`)
+src/texts.js                      ActionFailure, connection, error and search texts (4 languages)
 src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
-gladys-assistant-integration.json manifest: name, config_schema, actions, image...
-docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
-test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
+src/store.js, src/problems.js     /data persistence (mode 600); repeated failures logged once
+gladys-assistant-integration.json manifest: name, config_schema, actions, triggers, widget...
+docs/{en,fr,de,es}.md             user documentation, re-hosted by Gladys (mandatory)
+test/helpers/fakeKumo.js          fake adapter: real HTTP server checking the signature
+test/helpers/fakeCloud.js         fake Kumo cloud: login, zones, device status, Socket.IO session
+scripts/fake-adapter.mjs          one fake adapter on a port (manual and Docker tests)
 .github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
 ```
 
@@ -259,3 +267,30 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
 - Docs `en`, `fr`, `de`, `es` avec les mêmes sections.
 - Chauffe, ouverture, sécurité : ne rien rendre pilotable « comme un thermostat » ou par un assistant
   vocal quand une erreur serait dangereuse (leçon d'OctoPrint).
+
+## Kumo (Mitsubishi Comfort) : protocole et pièges
+
+- **Protocole local** (dlarrick/pykumo, MIT) : `PUT http://<adaptateur>/api?m=<jeton>`, corps
+  `{"c":{...}}` (objet vide = lecture, valeur = écriture), réponse `{"r":{...}}` ou
+  `{"_api_error": "..."}`. Le jeton signe les octets exacts du corps : le sérialiser une fois
+  (`JSON.stringify`) et envoyer ces octets-là. Vecteurs calculés par pykumo lui-même dans
+  `test/fixtures/kumo/token-vectors.json`.
+- Les adaptateurs sont fragiles (peu de sockets, peu de mémoire) : une requête à la fois par
+  adaptateur, `Connection: close`, pas de sondage sous 15 s. `serializer_error` / `__no_memory` :
+  relire attribut par attribut ; `device_authentication_error` peut être passager (pykumo
+  réessaie), sauf pendant l'essai des clés candidates (une seule tentative).
+- **Pas d'interrupteur** : `mode: "off"`. Le mode choisi à l'arrêt est retenu (`lastMode`, dans
+  `/data`) et ne démarre pas l'unité. Deux consignes (`spHeat`, `spCool`) ; en auto, la consigne
+  Gladys est leur milieu. L'adaptateur peut rapporter `autoHeat` / `autoCool` (= auto).
+- Vitesses : 5 vitesses `superQuiet..superPowerful`, 4 vitesses `quiet, Low (L majuscule),
+powerful, superPowerful` ; 3 vitesses = traitées comme 5 (pykumo). Correspondance par nom.
+- **Cloud v3** (pykumo 0.5) : il ne donne **pas** les adresses IP, d'où la liste d'adresses
+  obligatoire ; le mot de passe de chaque unité n'arrive que par les événements Socket.IO
+  `adapter_update` après `force_adapter_request` ; le serveur de socket peut épingler la session
+  par cookie (le client garde les `Set-Cookie`). Non vérifié contre le vrai cloud.
+- **Tests et journaux** : sous `node --test`, le fichier de test tourne dans un processus fils qui
+  rend ses résultats **par stdout, en blocs binaires** ; un test qui remplace `process.stdout.write`
+  pour capturer les logs doit laisser passer les écritures non textuelles, sinon le résultat d'un
+  autre test disparaît (« tests 6 » au lieu de 7, sans échec).
+- `node --test` exécute aussi les fichiers de `test/helpers/` : pas de code qui s'exécute au
+  chargement (serveur, `listen`) dans un helper ; le lanceur autonome est dans `scripts/`.

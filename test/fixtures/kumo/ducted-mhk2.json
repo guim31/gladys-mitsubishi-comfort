@@ -1,0 +1,47 @@
+{
+  "_comment": "Ducted unit in auto mode (currently heating, reported as autoHeat), with an MHK2 wired thermostat giving the humidity, no vane. Shape from pykumo's MHK2 handling (dlarrick/pykumo, MIT); serial, MAC and names invented.",
+  "indoorUnit": {
+    "status": {
+      "mode": "autoHeat",
+      "standby": false,
+      "spHeat": 21.5,
+      "spCool": 23.5,
+      "roomTemp": 22,
+      "fanSpeed": "auto",
+      "vaneDir": "auto",
+      "filterDirty": false,
+      "defrost": false
+    },
+    "profile": {
+      "numberOfFanSpeeds": 3,
+      "hasFanSpeedAuto": true,
+      "hasVaneSwing": false,
+      "hasModeDry": false,
+      "hasModeHeat": true,
+      "hasModeVent": true,
+      "hasModeAuto": true,
+      "hasVaneDir": false,
+      "maximumSetPoints": { "cool": 31, "heat": 31, "auto": 31 },
+      "minimumSetPoints": { "cool": 16, "heat": 10, "auto": 16 }
+    }
+  },
+  "sensors": { "0": { "uuid": null } },
+  "adapter": {
+    "status": {
+      "name": "",
+      "autoModePrevention": false,
+      "userHasModeDry": false,
+      "userHasModeHeat": true,
+      "localNetwork": {},
+      "runState": "normal"
+    },
+    "info": {
+      "serialNumber": "0000F7A8B9",
+      "macAddress": "02:00:5e:10:00:03",
+      "firmwareVersion": "00.06.02"
+    }
+  },
+  "mhk2": {
+    "status": { "indoorHumid": 38 }
+  }
+}

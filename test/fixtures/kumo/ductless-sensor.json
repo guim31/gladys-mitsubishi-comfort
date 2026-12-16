@@ -1,0 +1,57 @@
+{
+  "_comment": "Wall-mounted unit (5 fan speeds, vane with swing, every mode) with a PAC-USWHS003-TH wireless sensor. Shape and values from pykumo's test responses and sanitized server config (dlarrick/pykumo, MIT); serial, MAC and names invented.",
+  "indoorUnit": {
+    "status": {
+      "mode": "heat",
+      "standby": false,
+      "spHeat": 21,
+      "spCool": 24,
+      "roomTemp": 20,
+      "fanSpeed": "quiet",
+      "vaneDir": "midpoint",
+      "filterDirty": false,
+      "defrost": false,
+      "tempSource": "unset",
+      "activeThermistor": "unset"
+    },
+    "profile": {
+      "numberOfFanSpeeds": 5,
+      "hasFanSpeedAuto": true,
+      "hasVaneSwing": true,
+      "hasModeDry": true,
+      "hasModeHeat": true,
+      "hasModeVent": true,
+      "hasModeAuto": true,
+      "hasVaneDir": true,
+      "maximumSetPoints": { "cool": 31, "heat": 31, "auto": 31 },
+      "minimumSetPoints": { "cool": 16, "heat": 10, "auto": 16 }
+    }
+  },
+  "sensors": {
+    "0": {
+      "uuid": "00000000-0000-4000-8000-0000000000a1",
+      "humidity": 41,
+      "temperature": 20.5,
+      "battery": 87,
+      "rssi": -61,
+      "txPower": 4
+    },
+    "1": { "uuid": null }
+  },
+  "adapter": {
+    "status": {
+      "name": "Living Room",
+      "autoModePrevention": false,
+      "userHasModeDry": true,
+      "userHasModeHeat": true,
+      "localNetwork": { "stationMode": { "RSSI": -55 } },
+      "runState": "normal"
+    },
+    "info": {
+      "serialNumber": "0000A1B2C3",
+      "macAddress": "02:00:5e:10:00:01",
+      "firmwareVersion": "00.04.21"
+    }
+  },
+  "mhk2": null
+}
