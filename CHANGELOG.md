@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-16
+
 ### Added
 
 - Local control of Mitsubishi Electric indoor units with a Kumo Wi-Fi adapter
@@ -27,4 +29,5 @@ the notes of the version's GitHub Release.
   unit".
 - English, French, German and Spanish texts and documentation.
 
-[Unreleased]: https://github.com/guim31/gladys-mitsubishi-comfort/commits/main
+[Unreleased]: https://github.com/guim31/gladys-mitsubishi-comfort/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/guim31/gladys-mitsubishi-comfort/releases/tag/v1.0.0
