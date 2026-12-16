@@ -83,6 +83,12 @@ export const ERROR_TEXT = {
     de: 'Wert von dieser Inneneinheit abgelehnt.',
     es: 'Valor rechazado por esta unidad interior.',
   },
+  refused: {
+    en: 'The indoor unit refused the command.',
+    fr: "L'unité intérieure a refusé la commande.",
+    de: 'Die Inneneinheit hat den Befehl abgelehnt.',
+    es: 'La unidad interior ha rechazado la orden.',
+  },
   readOnly: {
     en: 'This feature cannot be controlled.',
     fr: 'Cette fonctionnalité ne se pilote pas.',

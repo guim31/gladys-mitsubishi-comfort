@@ -398,7 +398,7 @@
         "de": "Startet die Inneneinheit in einem Modus und optional mit Solltemperatur und Lüftergeschwindigkeit, in einer einzigen Anfrage.",
         "es": "Arranca la unidad interior en un modo y, si lo desea, con una temperatura y una velocidad del ventilador, en una sola petición."
       },
-      "timeout_seconds": 30,
+      "timeout_seconds": 60,
       "fields": [
         {
           "key": "device",

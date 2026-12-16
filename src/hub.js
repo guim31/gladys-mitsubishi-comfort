@@ -91,6 +91,10 @@ const describe = (err) => {
   return code && !err.message.includes(code) ? `${err.message} (${code})` : err.message;
 };
 
+/** A setpoint moved by half a degree or more (adapters may normalize the value written). */
+const moved = (a, b) =>
+  typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) >= 0.5 : a !== b;
+
 const isGiven = (value) => value !== undefined && value !== null && String(value).trim() !== '';
 
 /** A stable id for a unit whose adapter gives no serial: from its crypto serial. */
@@ -113,7 +117,9 @@ function failure(err) {
   if (kind === 'unreachable' || kind === 'auth' || kind === 'busy') {
     return new ActionFailure(errorText(kind));
   }
-  return err;
+  // Anything else (an adapter error, an unexpected answer): still in red, in
+  // every language.
+  return new ActionFailure(errorText('refused'));
 }
 
 export class KumoHub {
@@ -157,6 +163,7 @@ export class KumoHub {
     this.rediscoveryTimer = null;
     this.polling = null;
     this.discovering = null;
+    this.queuedDiscovery = null;
     this.lastLostRescan = 0;
     this.stopped = false;
     this.problems = new ProblemLog(logger);
@@ -167,18 +174,22 @@ export class KumoHub {
   async start(config) {
     this.config = config;
     await this.restore();
+    // First: polling must not depend on the publications below succeeding.
+    this.startTimers();
     await this.discover();
     await this.publishDevices();
     await this.publishAllStates();
     await this.publishTransports();
     await this.publishConnectionStatus();
     this.requestWidgetRefresh();
-    this.startTimers();
   }
 
   /** Gladys came back (restart, network): it may have lost what was published. */
   async resync(config) {
     this.config = config;
+    if (!this.pollTimer) {
+      this.startTimers();
+    }
     this.gladys.forgetPublishedStates();
     for (const record of this.records.values()) {
       record.published = {};
@@ -342,10 +353,44 @@ export class KumoHub {
    * candidate keys. Resolves with the number of units answering.
    */
   discover(options = {}) {
-    this.discovering ??= this.runDiscovery(options).finally(() => {
-      this.discovering = null;
-    });
-    return this.discovering;
+    // One run at a time. A call during a run queues one more run after it
+    // (what the running one probed may already be stale); calls made while
+    // that one waits join it, the strongest options winning.
+    if (this.queuedDiscovery) {
+      const queued = this.queuedDiscovery;
+      queued.options.forceCloud ||= options.forceCloud === true;
+      queued.options.onlyMissing &&= options.onlyMissing === true;
+      return queued.promise;
+    }
+    const options_ = {
+      forceCloud: options.forceCloud === true,
+      onlyMissing: options.onlyMissing === true,
+    };
+    const previous = this.discovering;
+    if (!previous) {
+      const run = this.runDiscovery(options_).finally(() => {
+        if (this.discovering === run) {
+          this.discovering = null;
+        }
+      });
+      this.discovering = run;
+      return run;
+    }
+    const queued = { options: options_ };
+    queued.promise = previous
+      .catch(() => {})
+      .then(() => {
+        this.queuedDiscovery = null;
+        return this.runDiscovery(queued.options);
+      })
+      .finally(() => {
+        if (this.discovering === queued.promise) {
+          this.discovering = null;
+        }
+      });
+    this.queuedDiscovery = queued;
+    this.discovering = queued.promise;
+    return queued.promise;
   }
 
   async runDiscovery({ forceCloud = false, onlyMissing = false } = {}) {
@@ -368,6 +413,7 @@ export class KumoHub {
       );
       hosts = hosts.filter((host) => !answering.has(host));
     }
+    this.adoptedThisRound = new Set();
     let results = await Promise.all(hosts.map((host) => this.probeHost(host)));
     const keyless = hosts.filter((_, index) => results[index] === 'nokey');
     if (keyless.length > 0 && this.config.account && !askedCloud && this.cloudAllowed(false)) {
@@ -384,7 +430,13 @@ export class KumoHub {
       if (record.reachable === null && result !== 'ok') {
         // Known from /data, silent since the start: unreachable, no event.
         record.reachable = false;
-      } else if (record.reachable === true && result === 'unreachable') {
+      } else if (
+        record.reachable === true &&
+        result &&
+        result !== 'ok' &&
+        !this.adoptedThisRound.has(record.serial)
+      ) {
+        // Silent, or another unit (with other keys) took its address.
         record.reachable = false;
         logger.info(`${this.label(record)} no longer answers at ${record.host}`);
         await this.publishTransports([record]);
@@ -454,7 +506,10 @@ export class KumoHub {
     return list;
   }
 
-  /** Try the candidate keys on one address: `ok`, `unreachable` or `nokey`. */
+  /**
+   * Try the candidate keys on one address: `ok`, `nokey` (every key refused)
+   * or `unreachable` (no answer, or no usable answer: busy, malformed).
+   */
   async probeHost(host) {
     let result = 'nokey';
     const candidates = this.candidates(host);
@@ -482,7 +537,7 @@ export class KumoHub {
           continue;
         }
         logger.debug(`No Kumo answer from ${host}: ${err.message}`);
-        result = err.kind === 'unreachable' ? 'unreachable' : 'nokey';
+        result = 'unreachable';
         break;
       }
     }
@@ -492,12 +547,26 @@ export class KumoHub {
 
   /** A unit answered a probe: add it, or update a known one (address, keys). */
   async adopt(host, candidate, probe) {
+    // The id must never change for a known unit: a record already opened by
+    // this key wins, then the adapter serial, then the cloud serial.
     const serialNumber = probe.info?.serialNumber;
-    const serial =
+    const known = [...this.records.values()].find((record) => keyOf(record) === keyOf(candidate));
+    let serial =
+      known?.serial ||
       (typeof serialNumber === 'string' && serialNumber.trim()) ||
       candidate.serial ||
-      [...this.records.values()].find((record) => keyOf(record) === keyOf(candidate))?.serial ||
-      fallbackSerial(candidate.cryptoSerial);
+      null;
+    if (!serial) {
+      if (probe.info === null) {
+        // Identity unreadable this time (adapter busy): try again later
+        // rather than create an id that would change once it reads.
+        const error = new Error('The adapter identity could not be read');
+        error.kind = 'busy';
+        throw error;
+      }
+      serial = fallbackSerial(candidate.cryptoSerial);
+    }
+    this.adoptedThisRound?.add(serial);
     let record = this.records.get(serial);
     if (!record) {
       record = this.createRecord({
@@ -714,17 +783,15 @@ export class KumoHub {
     try {
       reading = await readUnit(this.client, record.host, record, record.caps);
     } catch (err) {
-      if (err.kind === 'unreachable') {
-        await this.failed(record);
-      } else {
+      if (err.kind !== 'unreachable') {
         this.problems.fail(
           `read:${record.serial}`,
           `Cannot read ${this.label(record)}: ${err.message}`,
         );
-        if (err.kind === 'auth' && this.config.account && this.cloudAllowed(false)) {
-          this.track(this.rediscover());
-        }
       }
+      // A key refused (unit reset, or addresses swapped by DHCP) or an adapter
+      // stuck counts like silence: shown unreachable, then searched again.
+      await this.failed(record);
       return true;
     }
     this.problems.recover(`read:${record.serial}`, `${this.label(record)} reads again`);
@@ -781,8 +848,8 @@ export class KumoHub {
     } else if (
       nowOn === true &&
       (baseMode(before.mode) !== baseMode(after.mode) ||
-        before.spHeat !== after.spHeat ||
-        before.spCool !== after.spCool)
+        moved(before.spHeat, after.spHeat) ||
+        moved(before.spCool, after.spCool))
     ) {
       change = CHANGES.SETTINGS;
     }
@@ -842,7 +909,8 @@ export class KumoHub {
   /** Write status fields, then publish what the unit applied without waiting. */
   async send(record, values, remember) {
     record.commandSeq += 1;
-    if (Object.keys(values).length > 0) {
+    const write = Object.keys(values).length > 0;
+    if (write) {
       try {
         await this.client.write(record.host, record, STATUS_PATH, values);
       } catch (err) {
@@ -856,7 +924,37 @@ export class KumoHub {
       record.lastMode = remember;
       await this.save();
     }
-    await this.applyReading(record, { status: values }, { own: true });
+    // The unit has the command: publishing it is Gladys' business, a refusal
+    // there must not show the command as failed.
+    try {
+      if (write) {
+        await this.applyReading(record, { status: values }, { own: true });
+      } else {
+        // Nothing exchanged with the unit (a mode remembered while off): its
+        // reachability is not known any better.
+        await this.publishStates(record);
+      }
+    } catch (err) {
+      this.backgroundFailed(err);
+    }
+  }
+
+  /** Read the unit status before a command that depends on it (on or off). */
+  async freshStatus(record) {
+    let reading;
+    try {
+      reading = await readUnit(this.client, record.host, record, record.caps);
+    } catch (err) {
+      if (err.kind === 'unreachable') {
+        await this.failed(record);
+      }
+      throw failure(err);
+    }
+    try {
+      await this.applyReading(record, reading);
+    } catch (err) {
+      this.backgroundFailed(err);
+    }
   }
 
   /** A Gladys command on a feature of one of the devices. */
@@ -866,6 +964,11 @@ export class KumoHub {
     const key = feature?.external_id?.startsWith(prefix)
       ? feature.external_id.slice(prefix.length)
       : null;
+    if (key === FEATURE_KEYS.MODE) {
+      // Remembered or applied depending on the unit being on: not on a
+      // cache that may predate a remote control.
+      await this.freshStatus(record);
+    }
     let command;
     try {
       command = commandFor(record, key, value);
@@ -910,27 +1013,27 @@ export class KumoHub {
   }
 
   /**
-   * Turn off every unit the user added that is on and answering. Resolves
-   * with how many were turned off; fails when there is none in Gladys, or
-   * when one of them could not be turned off.
+   * Turn off every unit the user added. Resolves with how many were on (or
+   * unknown) before; fails when there is none in Gladys, or when one of them
+   * could not be turned off.
    */
   async turnOffAll() {
     const created = this.createdRecords();
     if (created.length === 0) {
       throw new ActionFailure(errorText('noDevice'));
     }
-    const on = created.filter(
-      (record) => record.reachable === true && isOn(record.status) === true,
-    );
-    logger.info(`Turning off ${on.length} Mitsubishi indoor unit(s)`);
+    // Every unit, whatever the cache says (a remote may have turned one on
+    // since the last reading): "off" is harmless to a unit already off.
+    const wasOn = created.filter((record) => isOn(record.status) !== false);
+    logger.info(`Turning off ${created.length} Mitsubishi indoor unit(s)`);
     const results = await Promise.allSettled(
-      on.map((record) => this.send(record, { mode: KUMO_MODES.OFF })),
+      created.map((record) => this.send(record, { mode: KUMO_MODES.OFF })),
     );
     const rejected = results.find((result) => result.status === 'rejected');
     if (rejected) {
       throw failure(rejected.reason);
     }
-    return on.length;
+    return wasOn.length;
   }
 
   /** What the Configuration screen's "Search" action reports. */

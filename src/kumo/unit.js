@@ -35,6 +35,7 @@ const PROFILE_NEEDED = [
 const ADAPTER_PATH = ['adapter', 'status'];
 const ADAPTER_NEEDED = ['autoModePrevention', 'userHasModeDry', 'userHasModeHeat', 'name'];
 const INFO_PATH = ['adapter', 'info'];
+const INFO_NEEDED = ['serialNumber', 'firmwareVersion', 'macAddress'];
 const MHK2_PATH = ['mhk2', 'status'];
 const SENSOR_NEEDED = ['uuid', 'humidity', 'temperature', 'battery'];
 export const POSSIBLE_SENSORS = 4;
@@ -94,13 +95,26 @@ export async function probeUnit(client, host, credentials) {
     error.kind = 'malformed';
     throw error;
   }
-  const info = asObject(await client.read(host, credentials, INFO_PATH).catch(() => null)) ?? {};
+  // null (not {}) when unreadable: the caller tells "no serial" from "not read".
+  const info = await client.read(host, credentials, INFO_PATH, INFO_NEEDED).then(
+    (value) => asObject(value) ?? {},
+    (err) => {
+      if (err.kind === 'unreachable' || err.kind === 'auth') {
+        throw err;
+      }
+      return null;
+    },
+  );
   const profile =
     asObject(await client.read(host, credentials, PROFILE_PATH, PROFILE_NEEDED)) ?? {};
-  const adapter =
-    asObject(
-      await client.read(host, credentials, ADAPTER_PATH, ADAPTER_NEEDED).catch(() => null),
-    ) ?? {};
+  const adapter = asObject(
+    await client.read(host, credentials, ADAPTER_PATH, ADAPTER_NEEDED).catch((err) => {
+      if (err.kind === 'unreachable' || err.kind === 'auth') {
+        throw err;
+      }
+      return null;
+    }),
+  );
   const sensors = await readSensors(client, host, credentials);
   const mhk2 = await readMhk2(client, host, credentials);
   return { info, status, profile, adapter, sensors, mhk2 };
@@ -119,18 +133,25 @@ export async function readUnit(client, host, credentials, caps) {
     throw error;
   }
   let humidity = null;
-  if (caps.humiditySource === 'sensor') {
-    const sensor = asObject(
-      await client.read(
-        host,
-        credentials,
-        ['sensors', String(caps.sensorIndex ?? 0)],
-        SENSOR_NEEDED,
-      ),
-    );
-    humidity = humidityOf(sensor ? [sensor] : [], null);
-  } else if (caps.humiditySource === 'mhk2') {
-    humidity = humidityOf([], await readMhk2(client, host, credentials));
+  try {
+    if (caps.humiditySource === 'sensor') {
+      const sensor = asObject(
+        await client.read(
+          host,
+          credentials,
+          ['sensors', String(caps.sensorIndex ?? 0)],
+          SENSOR_NEEDED,
+        ),
+      );
+      humidity = humidityOf(sensor ? [sensor] : [], null);
+    } else if (caps.humiditySource === 'mhk2') {
+      humidity = humidityOf([], await readMhk2(client, host, credentials));
+    }
+  } catch (err) {
+    if (err.kind === 'unreachable' || err.kind === 'auth') {
+      throw err;
+    }
+    // A sensor read the adapter cannot serve: keep the good status.
   }
   return { status, humidity };
 }

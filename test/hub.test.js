@@ -380,3 +380,118 @@ test('a unit whose adapter gives no serial keeps a stable id from its key', asyn
   const [device] = world.fake.discoveredDevices;
   assert.match(device.external_id, /:kumo:key-[0-9a-f]{12}$/);
 });
+
+// --- Paths found by the review ------------------------------------------------
+
+test('a unit refusing its key while polling goes unreachable; swapped addresses are found again', async (t) => {
+  const units = [new FakeKumo(SENSOR, '192.0.2.10'), new FakeKumo(MHK2, '192.0.2.11')];
+  const world = await created(t, { units, timings: { lostRescanMs: 0 } });
+  // DHCP swaps the two adapters: each address now answers with the other keys.
+  // (each fake server stays at its address, its identity moves)
+  const [a, b] = units;
+  [a.keys, b.keys] = [b.keys, a.keys];
+  [a.tree, b.tree] = [b.tree, a.tree];
+  await world.hub.pollAll();
+  await world.hub.pollAll();
+  await world.hub.idle();
+  const records = [...world.hub.records.values()];
+  assert.ok(
+    records.every((record) => record.reachable === true),
+    'both found again',
+  );
+  assert.deepEqual(records.map((record) => [record.serial, record.host]).sort(), [
+    ['0000A1B2C3', '192.0.2.11'],
+    ['0000F7A8B9', '192.0.2.10'],
+  ]);
+  assert.equal(world.fake.discoveredDevices.length, 2, 'no new device');
+});
+
+test('a unit refusing its key is shown unreachable, not frozen as running', async (t) => {
+  const unit = new FakeKumo(SENSOR, '192.0.2.10');
+  const world = await created(t, { units: [unit] });
+  unit.keys = { ...KEYS[MHK2] };
+  await world.hub.pollAll();
+  await world.hub.pollAll();
+  await world.hub.idle();
+  assert.equal(world.fake.transports.at(-1).transport, 'unreachable');
+});
+
+test('an adapter too busy to give its identity is retried, never given a temporary id', async (t) => {
+  const unit = new FakeKumo(SENSOR, '192.0.2.10');
+  unit.busyInfo = true;
+  const world = await createWorld({ units: [unit] });
+  t.after(() => world.stop());
+  assert.equal(world.fake.discoveredDevices.length, 0);
+  unit.busyInfo = false;
+  await world.hub.rediscover();
+  assert.deepEqual(
+    world.fake.discoveredDevices.map((device) => device.external_id.split(':').pop()),
+    ['0000A1B2C3'],
+  );
+});
+
+test('an adapter error on a command comes back in red, in every language', async (t) => {
+  const unit = new FakeKumo(SENSOR, '192.0.2.10');
+  const world = await created(t, { units: [unit] });
+  unit.writeError = 'invalid_value';
+  const ack = await setValue(world, unit, F.TARGET, 22);
+  assert.equal(ack.success, false);
+  assert.equal(ack.error.fr, "L'unité intérieure a refusé la commande.");
+  const scene = await world.fake.sceneAction('turn_off_all', {});
+  assert.equal(scene.success, false);
+  assert.equal(scene.error.de, 'Die Inneneinheit hat den Befehl abgelehnt.');
+});
+
+test('a mode change reads the unit first: on by remote, it applies; unreachable, it fails', async (t) => {
+  const unit = new FakeKumo(SENSOR, '192.0.2.10');
+  const world = await created(t, { units: [unit] });
+  await setValue(world, unit, F.POWER, 0);
+  unit.status.mode = 'heat'; // turned on by the remote, not read yet
+  await setValue(world, unit, F.MODE, AC_MODE.COOLING);
+  assert.equal(unit.status.mode, 'cool', 'applied, not only remembered');
+  unit.online = false;
+  const ack = await setValue(world, unit, F.MODE, AC_MODE.HEATING);
+  assert.equal(ack.success, false);
+  assert.match(ack.error.fr, /ne répond pas/);
+});
+
+test('turn_off_all reaches a unit the cache believes off', async (t) => {
+  const unit = new FakeKumo(COOL_ONLY, '192.0.2.10');
+  const world = await created(t, { units: [unit] });
+  unit.status.mode = 'cool'; // turned on by the remote since the last reading
+  const ack = await world.fake.sceneAction('turn_off_all', {});
+  assert.equal(ack.success, true);
+  assert.equal(unit.status.mode, 'off');
+});
+
+test('a configuration saved during a discovery is probed after it', async (t) => {
+  const units = [new FakeKumo(SENSOR, '192.0.2.10'), new FakeKumo(MHK2, '192.0.2.11')];
+  const world = await createWorld({ units, config: { manual_keys: manualKeys([units[0]]) } });
+  t.after(() => world.stop());
+  const running = world.hub.rediscover({ onlyMissing: true });
+  await world.fake.configUpdated({ manual_keys: manualKeys(units) });
+  await running;
+  await world.hub.idle();
+  assert.equal(world.fake.discoveredDevices.length, 2);
+});
+
+test('the polling timer runs even when the first publications fail', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const unit = new FakeKumo(SENSOR, '192.0.2.10');
+  const world = await createWorld({ units: [unit], timers: true, connect: false });
+  t.after(() => world.stop());
+  t.mock.method(world.gladys, 'publishDiscoveredDevices', async () => {
+    throw new Error('Gladys hiccup');
+  });
+  await world.gladys.connect();
+  await world.app.ready;
+  assert.ok(world.hub.pollTimer, 'timer started');
+});
+
+test('auto mode: both setpoints stay on the 0.5 °C grid', async (t) => {
+  const unit = new FakeKumo(MHK2, '192.0.2.10');
+  unit.status.spCool = 23; // gap 1.5
+  const world = await created(t, { units: [unit] });
+  await setValue(world, unit, F.TARGET, 22);
+  assert.deepEqual([unit.status.spHeat, unit.status.spCool], [21.5, 23]);
+});

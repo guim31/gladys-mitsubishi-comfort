@@ -232,17 +232,21 @@ function bounds(profile) {
  */
 export function capabilitiesOf(probe, previous = {}) {
   const profile = probe?.profile ?? {};
-  const adapter = probe?.adapter ?? {};
+  // null when the installer settings could not be read: the profile alone then.
+  const adapter = probe?.adapter ?? null;
   const setpoints = bounds(profile);
   const autoSetpoints =
     'auto' in (profile.maximumSetPoints ?? {}) || 'auto' in (profile.minimumSetPoints ?? {});
   const caps = {
-    heat: profile.hasModeHeat === true && adapter.userHasModeHeat !== false,
-    dry: profile.hasModeDry === true && adapter.userHasModeDry !== false,
+    // pykumo: heat and dry need the installer's consent too (a missing value
+    // is a no), auto is allowed unless the installer prevents it, and even
+    // then when the profile has auto setpoints.
+    heat: profile.hasModeHeat === true && (adapter ? adapter.userHasModeHeat === true : true),
+    dry: profile.hasModeDry === true && (adapter ? adapter.userHasModeDry === true : true),
     vent: profile.hasModeVent === true,
-    // pykumo: allowed unless the installer prevents it, and even then when
-    // the profile has auto setpoints.
-    auto: adapter.autoModePrevention !== true || autoSetpoints,
+    auto: adapter
+      ? adapter.autoModePrevention !== true || autoSetpoints
+      : profile.hasModeAuto === true || autoSetpoints,
     fanSpeeds: profile.numberOfFanSpeeds === 4 ? 4 : 5,
     fanAuto: profile.hasFanSpeedAuto === true,
     vane: profile.hasVaneDir === true,
@@ -574,12 +578,18 @@ export function targetCommand(record, mode, celsius) {
     case KUMO_MODES.HEAT:
       return { spHeat: clamp(round(celsius, 0.5), setpoints.heat) };
     case KUMO_MODES.AUTO: {
+      // Both setpoints move together, keeping their gap, on the 0.5 °C grid
+      // of the unit, within its auto limits.
       const gap =
         isNumber(status.spHeat) && isNumber(status.spCool) && status.spCool > status.spHeat
-          ? status.spCool - status.spHeat
+          ? Math.max(0.5, round(status.spCool - status.spHeat, 0.5))
           : DEFAULT_AUTO_GAP;
-      const spHeat = clamp(tenth(celsius - gap / 2), setpoints.heat);
-      return { spHeat, spCool: clamp(tenth(spHeat + gap), setpoints.cool) };
+      const within = (side) => [
+        Math.max(setpoints[side][0], setpoints.auto[0]),
+        Math.min(setpoints[side][1], setpoints.auto[1]),
+      ];
+      const spHeat = clamp(round(celsius - gap / 2, 0.5), within('heat'));
+      return { spHeat, spCool: clamp(spHeat + gap, within('cool')) };
     }
     default:
       // Cooling, drying, and the fan mode (where it waits for the next cooling).

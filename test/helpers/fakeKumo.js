@@ -90,6 +90,10 @@ export class FakeKumo {
     this.hang = false;
     // Answers `serializer_error` to this many requests reading more than one attribute.
     this.busyWholeReads = 0;
+    // Answers `serializer_error` to every read of the adapter identity.
+    this.busyInfo = false;
+    // Answers this adapter error to every write (null: accepts them).
+    this.writeError = null;
     this.requests = [];
     this.writes = [];
     this.inFlight = 0;
@@ -166,6 +170,14 @@ export class FakeKumo {
       this.busyWholeReads -= 1;
       this.requests.push({ kind: 'busy', query });
       return { _api_error: 'serializer_error' };
+    }
+    if (isRead && this.busyInfo && path[0] === 'adapter' && path[1] === 'info') {
+      this.requests.push({ kind: 'busy', query });
+      return { _api_error: 'serializer_error' };
+    }
+    if (!isRead && this.writeError) {
+      this.requests.push({ kind: 'refusedWrite', query });
+      return { _api_error: this.writeError };
     }
     this.requests.push({ kind: isRead ? 'read' : 'write', query });
     if (!isRead) {

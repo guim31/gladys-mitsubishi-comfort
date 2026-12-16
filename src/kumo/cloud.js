@@ -19,9 +19,10 @@ export const CLOUD_SETTINGS = {
   baseUrl: 'https://app-prod.kumocloud.com',
   socketUrl: 'https://socket-prod.kumocloud.com',
   appVersion: '3.2.4',
-  requestTimeoutMs: 30_000,
+  // Short enough for the whole search to fit the 120 s Gladys allows an action.
+  requestTimeoutMs: 15_000,
   // How long to wait for the `adapter_update` events (pykumo: 60 s).
-  passwordTimeoutMs: 60_000,
+  passwordTimeoutMs: 40_000,
   // One long poll of the socket.
   pollTimeoutMs: 25_000,
 };
@@ -108,7 +109,7 @@ export class KumoCloud {
     this.now = now;
     this.access = null;
     this.refreshToken = null;
-    // The socket host may pin a session with cookies (a load balancer).
+    // The socket host may pin a session with cookies (a load balancer): one jar per host.
     this.cookies = new Map();
   }
 
@@ -122,8 +123,11 @@ export class KumoCloud {
 
   async call(url, init = {}, timeoutMs = this.settings.requestTimeoutMs) {
     const headers = { ...init.headers };
-    if (this.cookies.size > 0) {
-      headers.Cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+    const host = new URL(url).host;
+    const jar = this.cookies.get(host) ?? new Map();
+    this.cookies.set(host, jar);
+    if (jar.size > 0) {
+      headers.Cookie = [...jar].map(([name, value]) => `${name}=${value}`).join('; ');
     }
     let response;
     try {
@@ -139,7 +143,7 @@ export class KumoCloud {
       const [pair] = cookie.split(';');
       const at = pair.indexOf('=');
       if (at > 0) {
-        this.cookies.set(pair.slice(0, at).trim(), pair.slice(at + 1).trim());
+        jar.set(pair.slice(0, at).trim(), pair.slice(at + 1).trim());
       }
     }
     return response;
@@ -155,6 +159,10 @@ export class KumoCloud {
         appVersion: this.settings.appVersion,
       }),
     });
+    if (!response.ok) {
+      // Read the body: the connection is then released at once.
+      await response.text().catch(() => '');
+    }
     if (response.status === 401 || response.status === 403 || response.status === 400) {
       throw new CloudError('login', `The Kumo cloud refuses the account (HTTP ${response.status})`);
     }
@@ -174,6 +182,7 @@ export class KumoCloud {
       headers: { ...this.baseHeaders(), Authorization: `Bearer ${this.access}` },
     });
     if (!response.ok) {
+      await response.text().catch(() => '');
       throw new CloudError('api', `Kumo cloud ${path.split('/')[2]}: HTTP ${response.status}`);
     }
     return response.json().catch(() => null);
