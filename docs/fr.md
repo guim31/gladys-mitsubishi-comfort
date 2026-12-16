@@ -1,67 +1,183 @@
-# Template de démonstration
+# Mitsubishi Comfort (Kumo)
 
-Ceci est la documentation utilisateur de l'intégration. Gladys ré-héberge ce
-fichier et affiche un lien **Documentation** permanent vers lui dans l'écran
-de configuration (dans la langue de l'utilisateur, avec l'anglais en repli) —
-c'est au moment de configurer que l'utilisateur en a le plus besoin. Gardez
-les courtes indications d'accueil dans les blocs `section` du `config_schema`
-du manifest ; mettez ici le pas-à-pas détaillé (captures d'écran, dépannage…).
+Pilotez depuis Gladys vos pompes à chaleur et climatiseurs **Mitsubishi
+Electric** équipés d'un **adaptateur Wi-Fi Kumo** (PAC-USWHS002-WF et
+apparentés, configurés dans l'application **Mitsubishi Comfort**, ex-**Kumo
+Cloud**, surtout vendus en Amérique du Nord), sur votre réseau local : marche
+et arrêt, mode, consigne, vitesse de ventilation, orientation du volet,
+température ambiante et humidité. Elle comprend un widget de tableau de bord,
+deux déclencheurs et deux actions de scène.
 
-## Ce que vous obtenez
+Gladys parle directement à chaque unité intérieure, par l'API locale de son
+adaptateur. Chaque unité a sa propre clé : l'intégration peut récupérer les
+clés une fois sur le cloud Kumo avec votre compte Mitsubishi Comfort, ou vous
+pouvez les saisir. Ensuite, tout reste sur votre réseau.
 
-Six appareils de démonstration apparaissent après l'installation : une
-station météo (vraies données Open-Meteo), un interrupteur, une lampe
-variable, une prise connectée avec mesure de puissance, un détecteur de
-mouvement et une caméra.
+> **Développée sans le matériel : vos retours sont les bienvenus.** Cette
+> intégration a été construite d'après le protocole tel que l'implémente la
+> bibliothèque libre pykumo, et testée contre des adaptateurs et un cloud Kumo
+> simulés, pas contre une vraie pompe à chaleur. Si quelque chose ne marche pas
+> comme décrit, dites-le sur le
+> [forum Gladys](https://community.gladysassistant.com) ou dans les
+> [issues](https://github.com/guim31/gladys-mitsubishi-comfort/issues). Cette
+> intégration n'est pas affiliée à Mitsubishi Electric.
 
-## Configuration
+Pas la bonne intégration ? Les unités Mitsubishi **Heavy Industries** à module
+WF-RAC utilisent un autre protocole (intégration `gladys-mitsubishi-wfrac`), et
+les unités européennes à adaptateur **MELCloud** passent par le cloud MELCloud.
 
-1. Ouvrez l'onglet **Configuration** de l'intégration.
-2. Renseignez la **latitude** et la **longitude** que la station météo de
-   démonstration doit observer (Paris par défaut), et choisissez votre unité
-   de température. L'**intervalle de rafraîchissement** règle la fréquence
-   de lecture de la station météo et de la puissance de la prise : toutes
-   les 5 minutes par défaut, toutes les minutes au plus.
-3. Enregistrez : les appareils apparaissent dans l'onglet **Découverte**,
-   prêts à être ajoutés.
+## Ce qu'il faut
 
-Le réglage **Préférer la connexion locale** pilote la prise de
-démonstration : elle affiche en badge le canal réellement utilisé (local ou
-cloud), avec un point orange quand elle fonctionne en mode dégradé (local
-refusé, bascule cloud).
+- Gladys Assistant 5.1.0 ou plus récent.
+- Des unités intérieures avec un adaptateur Wi-Fi Kumo, déjà connectées à
+  votre Wi-Fi avec l'application Mitsubishi Comfort, sur le même réseau que
+  Gladys.
+- L'adresse IP de chaque adaptateur (dans la liste des appareils connectés de
+  votre box). Donnez-leur une adresse fixe (bail DHCP réservé) : le cloud ne
+  connaît pas les adresses locales, l'intégration ne cherche que là où vous lui
+  dites.
+- Soit votre **compte Mitsubishi Comfort** (e-mail et mot de passe), qui sert
+  seulement à récupérer les clés des unités, soit les clés elles-mêmes.
 
-## Actions
+## Installation
 
-- **Tester le fournisseur météo** — effectue une requête en direct vers
-  Open-Meteo et affiche la température et l'humidité actuelles sous le
-  bouton.
-- **Identifier un appareil** — choisissez un de vos appareils dans la liste
-  et il se signale (la lampe de démonstration « clignote » dans les logs).
+1. Installez l'intégration depuis le catalogue de Gladys.
+2. Dans son onglet **Configuration**, saisissez les **Adresses IP des
+   adaptateurs Kumo**, séparées par des virgules.
+3. Saisissez votre **compte Mitsubishi Comfort** (e-mail et mot de passe). Au
+   premier démarrage, l'intégration se connecte au cloud Kumo, obtient la clé
+   de chaque unité du compte, les garde dans `/data` et essaie chaque adresse
+   avec elles. Elle ne redemande au cloud que si vous lancez **Rechercher les
+   unités intérieures**, ou si une unité refuse sa clé (au plus toutes les
+   6 heures).
+4. Sans compte, remplissez **Clés des unités (à la place du compte)** avec une
+   entrée par unité : `IP,mot de passe,cryptoSerial`, le mot de passe en base64
+   et le numéro crypto en hexadécimal du fichier `kumo_cfg.json` de pykumo ou de
+   hass-kumo. Séparez les entrées par des points-virgules.
+5. Choisissez l'**Intervalle de rafraîchissement** (30 secondes par défaut) et
+   la **Langue des noms d'appareils**, puis enregistrez.
+6. Ouvrez l'onglet **Découverte** et ajoutez les unités intérieures voulues.
+
+**Rechercher les unités intérieures** récupère de nouveau les clés (si un
+compte est saisi), essaie chaque adresse et indique, en vert, les unités qui
+répondent, ou, en rouge, pourquoi aucune ne répond : une adresse muette, un
+adaptateur qui refuse toutes les clés, un compte refusé par le cloud.
+
+Si le cloud Kumo change encore et que les clés ne peuvent plus être
+récupérées, l'intégration le dit ; les unités déjà trouvées continuent de
+marcher, et les clés saisies à la main marchent toujours.
+
+## Les appareils dans Gladys
+
+Un appareil par unité intérieure, nommé d'après l'unité (son nom dans
+l'application), par exemple « Mitsubishi Living Room » :
+
+| Fonctionnalité          | Rôle                                                                 |
+| ----------------------- | -------------------------------------------------------------------- |
+| Climatiseur             | Marche et arrêt                                                      |
+| Mode                    | Auto, Froid, Chaud, Déshumidification, Ventilation — ceux de l'unité |
+| Température de consigne | La consigne du mode en cours, dans les limites de l'unité (°C)       |
+| Température ambiante    | La température mesurée par l'unité                                   |
+| Humidité                | Seulement avec un capteur sans fil Kumo ou un thermostat MHK2        |
+| Vitesse de ventilation  | De Basse à Haute, et Auto si l'unité l'a                             |
+| Orientation du volet    | Auto, Balayage (si disponible) et cinq positions, de haut en bas     |
+
+Correspondance avec l'unité :
+
+- Une unité Kumo n'a pas d'interrupteur séparé : « arrêt » est l'un de ses
+  modes. Allumer l'appareil reprend le dernier mode. Un **mode choisi pendant
+  que l'unité est éteinte est retenu** pour le prochain allumage : il ne la
+  démarre pas.
+- L'unité garde une consigne de chauffage et une de refroidissement. La
+  **Température de consigne** est celle du mode en cours (le froid et la
+  déshumidification utilisent celle de refroidissement). En **Auto**, elle
+  affiche le milieu des deux, et la changer déplace les deux en gardant leur
+  écart.
+- Les consignes sont arrondies à 0,5 °C et gardées dans les limites de l'unité.
+
+Les unités sont lues toutes les 30 secondes (réglable) : les changements faits
+à la télécommande, avec un thermostat ou l'application Comfort apparaissent
+dans Gladys dans ce délai. Une unité qui ne répond plus apparaît injoignable,
+et revient d'elle-même.
+
+## Widget de tableau de bord
+
+**Pompes à chaleur Mitsubishi** liste toutes les unités intérieures ajoutées à
+Gladys sur une carte, avec ce que fait chacune (mode, consigne, température
+ambiante, filtre à nettoyer, ou « Ne répond pas »), et un bouton **Tout
+éteindre**. Le bouton peut être masqué dans les réglages du widget.
 
 ## Scènes
 
-L'intégration ajoute ses propres cartes à l'éditeur de scènes (Gladys 5.1
-ou plus récent), dans la catégorie **Intégrations** :
+### Déclencheurs
 
-- **Mouvement détecté** (déclencheur) — lance la scène quand un détecteur
-  de démonstration voit bouger quelque chose. Choisissez éventuellement le
-  détecteur et ce qui a bougé (personne, animal) ; laissés vides, toute
-  détection correspond. Les actions suivantes peuvent lire ce qui a bougé
-  avec `{{triggerEvent.data.target}}`.
-- **Identifier un appareil** (action) — fait se signaler l'appareil choisi.
-  Elle indique si l'appareil a pu se signaler, pour que les actions
-  suivantes puissent en dépendre.
+**Unité intérieure modifiée hors de Gladys** se déclenche quand quelqu'un
+allume ou éteint une unité, ou change son mode ou sa consigne, à la
+télécommande, avec un thermostat ou l'application Comfort. Les commandes de
+Gladys ne le déclenchent jamais. Filtres : l'unité intérieure, et le
+**Changement** (**Allumée**, **Éteinte**, **Mode ou consigne changé**).
+Variables : `change`, `power` (`on`, `off`), `mode` (`auto`, `cool`, `heat`,
+`dry`, `fan`), `target_temperature`, `indoor_temperature`.
 
-## Tableau de bord
+**Filtre à nettoyer** se déclenche une fois quand une unité commence à signaler
+que son filtre est à nettoyer (pas au démarrage de l'intégration si l'alerte
+était déjà là).
 
-Ajoutez le widget **État de la démo** à un tableau de bord : il affiche en
-direct la température de la station météo et la puissance de la prise du
-bureau, la connexion utilisée par la prise (en orange si dégradée) et la
-position observée. Son bouton **Identifier la lampe** fait se signaler la
-lampe de démonstration.
+### Actions
+
+**Démarrer avec des réglages** démarre une unité dans un mode, et si besoin
+avec une consigne (10 à 31 °C) et une vitesse de ventilation, en une seule
+requête. Sortie : la température ambiante.
+
+**Éteindre toutes les unités intérieures** éteint toutes les unités ajoutées à
+Gladys qui sont allumées, y compris celles ajoutées après l'écriture de la
+scène. Sortie : le nombre d'unités éteintes. Une unité injoignable est ignorée. Elle échoue (en rouge) tant
+qu'aucune unité n'est dans Gladys.
+
+### Idées de scènes
+
+- En partant : **Éteindre toutes les unités intérieures**.
+- En rentrant un jour de chaleur : **Démarrer avec des réglages**, Froid à
+  24 °C.
+- **Filtre à nettoyer** : vous envoyer un message.
+- **Unité intérieure modifiée hors de Gladys** avec **Allumée** alors qu'une
+  fenêtre est ouverte : envoyer un rappel.
 
 ## Dépannage
 
-L'intégration journalise tout ce qu'elle fait : consultez les logs de
-l'intégration depuis l'interface Gladys (ou `docker logs` sur l'hôte) avec
-`LOG_LEVEL=debug` pour le détail complet.
+- **« Pas de réponse de … »** : vérifiez l'adresse, que l'unité est alimentée
+  et que l'adaptateur est sur le Wi-Fi (son voyant, l'application Comfort).
+- **« Aucune clé valide pour … »** : l'adaptateur répond mais refuse toutes
+  les clés. Saisissez votre compte (ou vérifiez-le), puis lancez **Rechercher
+  les unités intérieures** ; avec des clés saisies, vérifiez l'entrée de cette
+  adresse.
+- **L'adaptateur manque de mémoire** (`serializer_error`, `__no_memory`) : les
+  adaptateurs Kumo sont modestes, et certains se bloquent. Coupez puis
+  rétablissez le courant de l'unité intérieure (au disjoncteur). Évitez un
+  intervalle de rafraîchissement inférieur à 30 secondes, et d'autres outils
+  qui interrogent les mêmes adaptateurs.
+- **Le compte est refusé** : vérifiez l'e-mail et le mot de passe dans
+  l'application Mitsubishi Comfort.
+- Pour plus de détails, mettez `LOG_LEVEL=debug` dans le conteneur ; les clés
+  et mots de passe ne sont jamais écrits dans les logs.
+
+## Limites
+
+- Développée sans le matériel : le comportement des vrais adaptateurs
+  (réponses, délais, erreurs) peut différer de celui des simulés.
+- La récupération des clés suit l'API du cloud Kumo qu'utilise pykumo ;
+  Mitsubishi peut la changer à tout moment. Le pilotage lui-même est local et
+  n'en dépend pas.
+- Pas de découverte automatique : les adaptateurs se donnent par leur adresse
+  IP.
+- Non pris en charge : Kumo Station, programmations, source de température
+  externe, maintien MHK2, volet sur un second axe.
+- Lecture périodique seulement : un changement fait ailleurs apparaît à la
+  lecture suivante.
+- Fahrenheit : l'adaptateur travaille en Celsius ; Gladys convertit à
+  l'affichage.
+
+Crédits : protocole d'après [pykumo](https://github.com/dlarrick/pykumo) et
+[hass-kumo](https://github.com/dlarrick/hass-kumo) de Doug Larrick et leurs
+contributeurs (MIT). Mitsubishi Electric, Kumo et Mitsubishi Comfort sont des
+marques de leurs propriétaires.

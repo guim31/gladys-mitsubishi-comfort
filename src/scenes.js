@@ -1,41 +1,61 @@
 // -----------------------------------------------------------------------------
-// Scene actions (SDK v0.14+, Gladys 5.1+).
+// Scene action handlers (manifest `scene_actions`, Gladys 5.1+).
 //
-// A scene action is an OPERATION a scene author places in a scene, with
-// parameters and a result: "identify this device", "take a snapshot", "clean
-// these rooms". Each one is declared in the manifest `scene_actions` field
-// (key, label, `fields` in the config_schema grammar, scalar `outputs`) and
-// handled here, keyed by that same `key`; index.js registers every entry with
-// `gladys.onSceneAction(key, ...)`.
+// Power, mode, setpoint and fan speed are already Gladys scene actions on the
+// device features, one request each, and Kumo has no separate power: setting
+// the mode while off only remembers it. `apply_settings` starts the unit in
+// a mode, with its setpoint and fan speed, in one request. `turn_off_all`
+// reaches every unit added to Gladys, including the ones added after the
+// scene was written.
 //
-// Scene TRIGGERS are the other direction ("this happened"): they are fired by
-// the device that observes the event, see src/devices/motionSensor.js.
-//
-// The rules that matter:
-//   - `fields` arrive RESOLVED: scene variables substituted, defaults applied,
-//     validated by the core; a `"source": "devices"` field is the chosen
-//     device external_id;
-//   - resolve an object of the declared `outputs` (scalars only), readable by
-//     the following actions of the scene, or `undefined` for none. Keys not
-//     declared in the manifest are dropped by the core;
-//   - throwing fails THIS action only: the scene logs it and continues. A
-//     scene action is never a condition: return an output and let the scene
-//     author gate on it;
-//   - never fire a scene event as a consequence of a received action: a scene
-//     bound to that event would loop through the integration.
+// The triggers are fired by the hub (src/hub.js), never as a consequence of
+// these actions: a scene bound to `changed_outside_gladys` would loop.
 // -----------------------------------------------------------------------------
 
-import { createLogger } from '@gladysassistant/integration-sdk';
-import { signalDevice } from './devices/index.js';
+import { AC_FAN_SPEED, AC_MODE } from './devices.js';
+import { ActionFailure, errorText } from './texts.js';
 
-const logger = createLogger({ name: 'scenes' });
+// Option values of the manifest fields (permanent: stored in the scenes).
+export const MODE_OPTIONS = {
+  auto: AC_MODE.AUTO,
+  cool: AC_MODE.COOLING,
+  heat: AC_MODE.HEATING,
+  dry: AC_MODE.DRYING,
+  fan: AC_MODE.FAN,
+};
+export const FAN_OPTIONS = {
+  auto: AC_FAN_SPEED.AUTO,
+  low: AC_FAN_SPEED.LOW,
+  medium_low: AC_FAN_SPEED.LOW_MID,
+  medium: AC_FAN_SPEED.MID,
+  medium_high: AC_FAN_SPEED.MID_HIGH,
+  high: AC_FAN_SPEED.HIGH,
+};
+
+// The setpoint field bounds (integers: the number input has no step).
+export const TARGET_FIELD = { min: 10, max: 31 };
+
+function option(table, value) {
+  if (!Object.hasOwn(table, value)) {
+    throw new ActionFailure(errorText('value'));
+  }
+  return table[value];
+}
+
+const given = (value) => value !== undefined && value !== null && value !== '';
 
 export const SCENE_ACTIONS = {
-  // The ack is awaited under the action's `timeout_seconds` (15 s in the
-  // manifest), counted from the moment the scene reaches the action.
-  async identify_device(gladys, { fields, config }) {
-    logger.info(`Scene action identify_device <- ${fields.device}`);
-    const signalled = await signalDevice(gladys, fields.device, config);
-    return { signalled };
+  async apply_settings(hub, { fields }) {
+    const record = await hub.applySettings(fields.device, {
+      mode: option(MODE_OPTIONS, fields.mode),
+      target: fields.target_temperature,
+      fan: given(fields.fan_speed) ? option(FAN_OPTIONS, fields.fan_speed) : null,
+    });
+    const indoor = record.status?.roomTemp;
+    return typeof indoor === 'number' ? { indoor_temperature: indoor } : {};
+  },
+
+  async turn_off_all(hub) {
+    return { count: await hub.turnOffAll() };
   },
 };

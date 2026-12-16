@@ -1,177 +1,629 @@
 {
   "manifest_version": 1,
   "type": "device",
-  "name": "Demo Devices Template",
+  "name": "Mitsubishi Comfort (Kumo)",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Mitsubishi Electric heat pumps with a Kumo Wi-Fi adapter, controlled locally: mode, setpoint, fan.",
+    "fr": "Pompes à chaleur Mitsubishi Electric (adaptateur Wi-Fi Kumo) en local : mode, consigne, ventilation.",
+    "de": "Mitsubishi-Electric-Wärmepumpen mit Kumo-WLAN-Adapter, lokal: Modus, Solltemperatur, Lüfter.",
+    "es": "Bombas de calor Mitsubishi Electric con adaptador wifi Kumo, en local: modo, consigna, ventilador."
   },
   "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
+  "docker_image": "ghcr.io/guim31/gladys-mitsubishi-comfort:1.0.0",
   "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "cover_image": "https://raw.githubusercontent.com/guim31/gladys-mitsubishi-comfort/main/cover.png",
+  "categories": ["climate"],
+  "transports": ["local"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Connecting your indoor units",
+        "fr": "Connecter vos unités intérieures",
+        "de": "Deine Inneneinheiten verbinden",
+        "es": "Conectar sus unidades interiores"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Each indoor unit with a Kumo Wi-Fi adapter (Mitsubishi Comfort app, formerly Kumo Cloud) is controlled locally, with a key per unit. Enter the IP address of each adapter, then your Mitsubishi Comfort account (the keys are fetched once from the cloud) or the keys themselves.",
+        "fr": "Chaque unité intérieure à adaptateur Wi-Fi Kumo (application Mitsubishi Comfort, ex-Kumo Cloud) se pilote en local, avec une clé par unité. Saisissez l'adresse IP de chaque adaptateur, puis votre compte Mitsubishi Comfort (clés récupérées une fois sur le cloud) ou les clés elles-mêmes.",
+        "de": "Jede Inneneinheit mit Kumo-WLAN-Adapter (App Mitsubishi Comfort, früher Kumo Cloud) wird lokal gesteuert, mit einem Schlüssel pro Einheit. Gib die IP-Adresse jedes Adapters ein, dann dein Mitsubishi-Comfort-Konto (Schlüssel werden einmal aus der Cloud geholt) oder die Schlüssel selbst.",
+        "es": "Cada unidad interior con adaptador wifi Kumo (aplicación Mitsubishi Comfort, antes Kumo Cloud) se controla en local, con una clave por unidad. Introduzca la dirección IP de cada adaptador y su cuenta Mitsubishi Comfort (claves obtenidas una vez de la nube) o las propias claves."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://github.com/guim31/gladys-mitsubishi-comfort/blob/main/docs/en.md",
+          "label": {
+            "en": "Setup guide",
+            "fr": "Guide d'installation",
+            "de": "Einrichtungsanleitung",
+            "es": "Guía de instalación"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "hosts",
+      "type": "string",
+      "label": {
+        "en": "IP addresses of the Kumo adapters",
+        "fr": "Adresses IP des adaptateurs Kumo",
+        "de": "IP-Adressen der Kumo-Adapter",
+        "es": "Direcciones IP de los adaptadores Kumo"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
-    },
-    {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
       "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+        "en": "One per indoor unit, separated by commas. Give them a fixed address in your router.",
+        "fr": "Une par unité intérieure, séparées par des virgules. Donnez-leur une adresse fixe dans votre box.",
+        "de": "Eine pro Inneneinheit, durch Kommas getrennt. Gib ihnen in deinem Router eine feste Adresse.",
+        "es": "Una por unidad interior, separadas por comas. Asígneles una dirección fija en su router."
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
-    },
-    {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
+      "placeholder": {
+        "en": "e.g. 192.168.1.40, 192.168.1.41",
+        "fr": "ex. 192.168.1.40, 192.168.1.41",
+        "de": "z. B. 192.168.1.40, 192.168.1.41",
+        "es": "p. ej. 192.168.1.40, 192.168.1.41"
+      },
       "required": false,
-      "default": "celsius",
+      "default": ""
+    },
+    {
+      "key": "kumo_username",
+      "type": "string",
+      "label": {
+        "en": "Mitsubishi Comfort account (email)",
+        "fr": "Compte Mitsubishi Comfort (e-mail)",
+        "de": "Mitsubishi-Comfort-Konto (E-Mail)",
+        "es": "Cuenta Mitsubishi Comfort (correo)"
+      },
+      "description": {
+        "en": "Optional: used only to fetch the unit keys from the Kumo cloud, at the first start and on a search.",
+        "fr": "Facultatif : sert seulement à récupérer les clés des unités sur le cloud Kumo, au premier démarrage et lors d'une recherche.",
+        "de": "Optional: dient nur dazu, die Schlüssel der Einheiten aus der Kumo-Cloud zu holen, beim ersten Start und bei einer Suche.",
+        "es": "Opcional: solo sirve para obtener las claves de las unidades de la nube Kumo, en el primer arranque y en una búsqueda."
+      },
+      "required": false,
+      "default": ""
+    },
+    {
+      "key": "kumo_password",
+      "type": "secret",
+      "label": {
+        "en": "Mitsubishi Comfort password",
+        "fr": "Mot de passe Mitsubishi Comfort",
+        "de": "Mitsubishi-Comfort-Passwort",
+        "es": "Contraseña de Mitsubishi Comfort"
+      },
+      "required": false
+    },
+    {
+      "key": "manual_keys",
+      "type": "secret",
+      "label": {
+        "en": "Unit keys (instead of the account)",
+        "fr": "Clés des unités (à la place du compte)",
+        "de": "Schlüssel der Einheiten (statt Konto)",
+        "es": "Claves de las unidades (en lugar de la cuenta)"
+      },
+      "description": {
+        "en": "Optional: one entry per unit, IP,password,cryptoSerial (as in pykumo's kumo_cfg.json), separated by semicolons.",
+        "fr": "Facultatif : une entrée par unité, IP,mot de passe,cryptoSerial (comme dans le kumo_cfg.json de pykumo), séparées par des points-virgules.",
+        "de": "Optional: ein Eintrag pro Einheit, IP,Passwort,cryptoSerial (wie in der kumo_cfg.json von pykumo), durch Semikolons getrennt.",
+        "es": "Opcional: una entrada por unidad, IP,contraseña,cryptoSerial (como en el kumo_cfg.json de pykumo), separadas por punto y coma."
+      },
+      "required": false
+    },
+    {
+      "key": "poll_interval",
+      "type": "select",
+      "label": {
+        "en": "Refresh interval",
+        "fr": "Intervalle de rafraîchissement",
+        "de": "Aktualisierungsintervall",
+        "es": "Intervalo de actualización"
+      },
+      "description": {
+        "en": "How often each unit is read, to follow the changes made with its remote control or the Comfort app. The adapters are small: avoid going faster.",
+        "fr": "Fréquence de lecture de chaque unité, pour suivre les changements faits avec sa télécommande ou l'application Comfort. Les adaptateurs sont modestes : évitez d'aller plus vite.",
+        "de": "Wie oft jede Einheit gelesen wird, um Änderungen über die Fernbedienung oder die App Comfort zu verfolgen. Die Adapter sind klein: Geh nicht schneller.",
+        "es": "Frecuencia de lectura de cada unidad, para seguir los cambios hechos con su mando o la aplicación Comfort. Los adaptadores son modestos: evite ir más rápido."
+      },
+      "required": false,
+      "default": "30",
       "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
+        {
+          "value": "15",
+          "label": {
+            "en": "15 seconds",
+            "fr": "15 secondes",
+            "de": "15 Sekunden",
+            "es": "15 segundos"
+          }
+        },
+        {
+          "value": "30",
+          "label": {
+            "en": "30 seconds",
+            "fr": "30 secondes",
+            "de": "30 Sekunden",
+            "es": "30 segundos"
+          }
+        },
+        {
+          "value": "60",
+          "label": {
+            "en": "60 seconds",
+            "fr": "60 secondes",
+            "de": "60 Sekunden",
+            "es": "60 segundos"
+          }
+        }
       ]
     },
     {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "key": "language",
+      "type": "select",
+      "label": {
+        "en": "Language of the device names",
+        "fr": "Langue des noms d'appareils",
+        "de": "Sprache der Gerätenamen",
+        "es": "Idioma de los nombres de dispositivos"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "Names given to the features of new devices (Mode, Fan speed, Vane direction...) and to the messages.",
+        "fr": "Noms donnés aux fonctionnalités des nouveaux appareils (Mode, Vitesse de ventilation, Orientation du volet…) et aux messages.",
+        "de": "Namen der Funktionen neuer Geräte (Modus, Lüftergeschwindigkeit, Lamellenrichtung…) und der Meldungen.",
+        "es": "Nombres de las funciones de los nuevos dispositivos (Modo, Velocidad del ventilador, Dirección de la lama…) y de los mensajes."
       },
       "required": false,
-      "default": 300,
-      "min": 60,
-      "max": 3600
+      "default": "fr",
+      "options": [
+        {
+          "value": "en",
+          "label": {
+            "en": "English",
+            "fr": "Anglais",
+            "de": "Englisch",
+            "es": "Inglés"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "en": "French",
+            "fr": "Français",
+            "de": "Französisch",
+            "es": "Francés"
+          }
+        },
+        {
+          "value": "de",
+          "label": {
+            "en": "German",
+            "fr": "Allemand",
+            "de": "Deutsch",
+            "es": "Alemán"
+          }
+        },
+        {
+          "value": "es",
+          "label": {
+            "en": "Spanish",
+            "fr": "Espagnol",
+            "de": "Spanisch",
+            "es": "Español"
+          }
+        }
+      ]
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
+      "key": "search",
+      "label": {
+        "en": "Search for indoor units",
+        "fr": "Rechercher les unités intérieures",
+        "de": "Nach Inneneinheiten suchen",
+        "es": "Buscar unidades interiores"
+      },
+      "description": {
+        "en": "Fetches the keys from the Kumo cloud again (if an account is set), tries each address and reports what answered.",
+        "fr": "Récupère de nouveau les clés sur le cloud Kumo (si un compte est saisi), essaie chaque adresse et indique ce qui a répondu.",
+        "de": "Holt die Schlüssel erneut aus der Kumo-Cloud (falls ein Konto eingetragen ist), probiert jede Adresse und zeigt, was geantwortet hat.",
+        "es": "Obtiene de nuevo las claves de la nube Kumo (si hay una cuenta), prueba cada dirección e indica lo que ha respondido."
+      },
+      "timeout_seconds": 120
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "changed_outside_gladys",
+      "label": {
+        "en": "Indoor unit changed outside Gladys",
+        "fr": "Unité intérieure modifiée hors de Gladys",
+        "de": "Inneneinheit außerhalb von Gladys geändert",
+        "es": "Unidad interior cambiada fuera de Gladys"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "Someone turned a Mitsubishi indoor unit on or off, or changed its mode or setpoint, with the remote control, a thermostat or the Comfort app. Commands from Gladys never fire it.",
+        "fr": "Quelqu'un a allumé ou éteint une unité intérieure Mitsubishi, ou changé son mode ou sa consigne, avec la télécommande, un thermostat ou l'application Comfort. Les commandes de Gladys ne le déclenchent jamais.",
+        "de": "Jemand hat eine Mitsubishi-Inneneinheit mit der Fernbedienung, einem Thermostat oder der App Comfort ein- oder ausgeschaltet oder Modus oder Solltemperatur geändert. Befehle von Gladys lösen ihn nie aus.",
+        "es": "Alguien ha encendido o apagado una unidad interior Mitsubishi, o cambiado su modo o su temperatura, con el mando, un termostato o la aplicación Comfort. Las órdenes de Gladys nunca lo activan."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
+          "label": {
+            "en": "Indoor unit",
+            "fr": "Unité intérieure",
+            "de": "Inneneinheit",
+            "es": "Unidad interior"
+          }
         },
         {
-          "key": "target",
+          "key": "change",
           "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "label": {
+            "en": "Change",
+            "fr": "Changement",
+            "de": "Änderung",
+            "es": "Cambio"
+          },
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            {
+              "value": "turned_on",
+              "label": {
+                "en": "Turned on",
+                "fr": "Allumée",
+                "de": "Eingeschaltet",
+                "es": "Encendida"
+              }
+            },
+            {
+              "value": "turned_off",
+              "label": {
+                "en": "Turned off",
+                "fr": "Éteinte",
+                "de": "Ausgeschaltet",
+                "es": "Apagada"
+              }
+            },
+            {
+              "value": "settings",
+              "label": {
+                "en": "Mode or setpoint changed",
+                "fr": "Mode ou consigne changé",
+                "de": "Modus oder Solltemperatur geändert",
+                "es": "Modo o temperatura cambiados"
+              }
+            }
           ]
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "change",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "Change (turned_on, turned_off, settings)",
+            "fr": "Changement (turned_on, turned_off, settings)",
+            "de": "Änderung (turned_on, turned_off, settings)",
+            "es": "Cambio (turned_on, turned_off, settings)"
+          }
+        },
+        {
+          "key": "power",
+          "type": "string",
+          "label": {
+            "en": "Power (on, off)",
+            "fr": "Marche (on, off)",
+            "de": "Betrieb (on, off)",
+            "es": "Encendido (on, off)"
+          }
+        },
+        {
+          "key": "mode",
+          "type": "string",
+          "label": {
+            "en": "Mode (auto, cool, heat, dry, fan)",
+            "fr": "Mode (auto, cool, heat, dry, fan)",
+            "de": "Modus (auto, cool, heat, dry, fan)",
+            "es": "Modo (auto, cool, heat, dry, fan)"
+          }
+        },
+        {
+          "key": "target_temperature",
+          "type": "number",
+          "label": {
+            "en": "Setpoint (°C)",
+            "fr": "Consigne (°C)",
+            "de": "Solltemperatur (°C)",
+            "es": "Temperatura objetivo (°C)"
+          }
+        },
+        {
+          "key": "indoor_temperature",
+          "type": "number",
+          "label": {
+            "en": "Room temperature (°C)",
+            "fr": "Température ambiante (°C)",
+            "de": "Raumtemperatur (°C)",
+            "es": "Temperatura ambiente (°C)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "filter_dirty",
+      "label": {
+        "en": "Filter needs cleaning",
+        "fr": "Filtre à nettoyer",
+        "de": "Filter muss gereinigt werden",
+        "es": "Filtro por limpiar"
+      },
+      "description": {
+        "en": "A Mitsubishi indoor unit reports that its filter needs cleaning (fired once, when the warning appears).",
+        "fr": "Une unité intérieure Mitsubishi signale que son filtre est à nettoyer (déclenché une fois, à l'apparition de l'alerte).",
+        "de": "Eine Mitsubishi-Inneneinheit meldet, dass ihr Filter gereinigt werden muss (einmal ausgelöst, wenn die Warnung erscheint).",
+        "es": "Una unidad interior Mitsubishi indica que su filtro debe limpiarse (se activa una vez, cuando aparece el aviso)."
+      },
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Indoor unit",
+            "fr": "Unité intérieure",
+            "de": "Inneneinheit",
+            "es": "Unidad interior"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "apply_settings",
+      "label": {
+        "en": "Start with settings",
+        "fr": "Démarrer avec des réglages",
+        "de": "Mit Einstellungen starten",
+        "es": "Arrancar con ajustes"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "Starts the indoor unit in a mode, and optionally with a setpoint and a fan speed, in a single request.",
+        "fr": "Démarre l'unité intérieure dans un mode, et si besoin avec une consigne et une vitesse de ventilation, en une seule requête.",
+        "de": "Startet die Inneneinheit in einem Modus und optional mit Solltemperatur und Lüftergeschwindigkeit, in einer einzigen Anfrage.",
+        "es": "Arranca la unidad interior en un modo y, si lo desea, con una temperatura y una velocidad del ventilador, en una sola petición."
+      },
+      "timeout_seconds": 60,
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "label": {
+            "en": "Indoor unit",
+            "fr": "Unité intérieure",
+            "de": "Inneneinheit",
+            "es": "Unidad interior"
+          },
           "required": true
+        },
+        {
+          "key": "mode",
+          "type": "select",
+          "label": {
+            "en": "Mode",
+            "fr": "Mode",
+            "de": "Modus",
+            "es": "Modo"
+          },
+          "required": true,
+          "options": [
+            {
+              "value": "auto",
+              "label": {
+                "en": "Auto",
+                "fr": "Auto",
+                "de": "Auto",
+                "es": "Auto"
+              }
+            },
+            {
+              "value": "cool",
+              "label": {
+                "en": "Cooling",
+                "fr": "Froid",
+                "de": "Kühlen",
+                "es": "Frío"
+              }
+            },
+            {
+              "value": "heat",
+              "label": {
+                "en": "Heating",
+                "fr": "Chaud",
+                "de": "Heizen",
+                "es": "Calor"
+              }
+            },
+            {
+              "value": "dry",
+              "label": {
+                "en": "Drying",
+                "fr": "Déshumidification",
+                "de": "Entfeuchten",
+                "es": "Deshumidificación"
+              }
+            },
+            {
+              "value": "fan",
+              "label": {
+                "en": "Fan only",
+                "fr": "Ventilation",
+                "de": "Lüften",
+                "es": "Ventilación"
+              }
+            }
+          ]
+        },
+        {
+          "key": "target_temperature",
+          "type": "number",
+          "label": {
+            "en": "Setpoint (10-31 °C, optional)",
+            "fr": "Consigne (10-31 °C, facultatif)",
+            "de": "Solltemperatur (10-31 °C, optional)",
+            "es": "Temperatura objetivo (10-31 °C, opcional)"
+          },
+          "required": false,
+          "min": 10,
+          "max": 31
+        },
+        {
+          "key": "fan_speed",
+          "type": "select",
+          "label": {
+            "en": "Fan speed (optional)",
+            "fr": "Vitesse de ventilation (facultatif)",
+            "de": "Lüftergeschwindigkeit (optional)",
+            "es": "Velocidad del ventilador (opcional)"
+          },
+          "required": false,
+          "options": [
+            {
+              "value": "auto",
+              "label": {
+                "en": "Auto",
+                "fr": "Auto",
+                "de": "Auto",
+                "es": "Auto"
+              }
+            },
+            {
+              "value": "low",
+              "label": {
+                "en": "Low",
+                "fr": "Basse",
+                "de": "Niedrig",
+                "es": "Baja"
+              }
+            },
+            {
+              "value": "medium_low",
+              "label": {
+                "en": "Medium-low",
+                "fr": "Moyenne-basse",
+                "de": "Mittel-niedrig",
+                "es": "Media-baja"
+              }
+            },
+            {
+              "value": "medium",
+              "label": {
+                "en": "Medium",
+                "fr": "Moyenne",
+                "de": "Mittel",
+                "es": "Media"
+              }
+            },
+            {
+              "value": "medium_high",
+              "label": {
+                "en": "Medium-high",
+                "fr": "Moyenne-haute",
+                "de": "Mittel-hoch",
+                "es": "Media-alta"
+              }
+            },
+            {
+              "value": "high",
+              "label": {
+                "en": "High",
+                "fr": "Haute",
+                "de": "Hoch",
+                "es": "Alta"
+              }
+            }
+          ]
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
-          "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "key": "indoor_temperature",
+          "type": "number",
+          "label": {
+            "en": "Room temperature (°C)",
+            "fr": "Température ambiante (°C)",
+            "de": "Raumtemperatur (°C)",
+            "es": "Temperatura ambiente (°C)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "turn_off_all",
+      "label": {
+        "en": "Turn off every indoor unit",
+        "fr": "Éteindre toutes les unités intérieures",
+        "de": "Alle Inneneinheiten ausschalten",
+        "es": "Apagar todas las unidades interiores"
+      },
+      "description": {
+        "en": "Turns off every Mitsubishi indoor unit added to Gladys that is on, including the ones added after the scene was written.",
+        "fr": "Éteint toutes les unités intérieures Mitsubishi ajoutées à Gladys qui sont allumées, y compris celles ajoutées après l'écriture de la scène.",
+        "de": "Schaltet alle eingeschalteten Mitsubishi-Inneneinheiten in Gladys aus, auch die, die nach dem Erstellen der Szene hinzugefügt wurden.",
+        "es": "Apaga todas las unidades interiores Mitsubishi añadidas a Gladys que estén encendidas, incluidas las añadidas después de crear la escena."
+      },
+      "timeout_seconds": 60,
+      "outputs": [
+        {
+          "key": "count",
+          "type": "number",
+          "label": {
+            "en": "Indoor units turned off",
+            "fr": "Unités intérieures éteintes",
+            "de": "Ausgeschaltete Inneneinheiten",
+            "es": "Unidades interiores apagadas"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "overview",
+      "label": {
+        "en": "Mitsubishi heat pumps",
+        "fr": "Pompes à chaleur Mitsubishi",
+        "de": "Mitsubishi-Wärmepumpen",
+        "es": "Bombas de calor Mitsubishi"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "Every Mitsubishi indoor unit at a glance (mode, setpoint, temperature) and a button to turn all off.",
+        "fr": "Les unités Mitsubishi d'un coup d'œil (mode, consigne, température) et un bouton Tout éteindre.",
+        "de": "Alle Mitsubishi-Einheiten auf einen Blick (Modus, Solltemperatur), dazu eine Taste zum Ausschalten.",
+        "es": "Todas las unidades Mitsubishi de un vistazo (modo, temperatura) y un botón para apagarlas."
+      },
+      "icon": "wind",
+      "action_timeout_seconds": 60,
+      "settings": [
+        {
+          "key": "show_turn_off_all",
+          "type": "boolean",
+          "label": {
+            "en": "\"Turn all off\" button",
+            "fr": "Bouton « Tout éteindre »",
+            "de": "Taste „Alle ausschalten“",
+            "es": "Botón «Apagar todos»"
+          },
+          "required": false,
+          "default": true
+        }
+      ]
     }
   ]
 }

@@ -1,0 +1,23 @@
+{
+  "source": "pykumo PyKumoBase._token (dlarrick/pykumo, MIT), computed with the library itself",
+  "vectors": [
+    {
+      "password": "dGVzdA==",
+      "cryptoSerial": "0123456789abcdef01234567",
+      "body": "{\"c\":{\"indoorUnit\":{\"status\":{}}}}",
+      "token": "dd8a8984bb75779122753255df26086b2c1a4a5ddfa11c3b823bfce0ab1ee34c"
+    },
+    {
+      "password": "c2VjcmV0LXBhc3N3b3JkLTE=",
+      "cryptoSerial": "a1b2c3d4e5f60718293a4b5c",
+      "body": "{\"c\":{\"indoorUnit\":{\"status\":{\"mode\":\"cool\"}}}}",
+      "token": "f87007fbbfd45b93aa5c0f33322e4975b9a566e606766a6dab36f58ff3f19465"
+    },
+    {
+      "password": "Zm9vYmFyYmF6",
+      "cryptoSerial": "ffeeddccbbaa998877665544",
+      "body": "{\"c\":{\"indoorUnit\":{\"status\":{\"spCool\":23.5}}}}",
+      "token": "23e01857fd4b774534267960ce2abe3e999f1fab19cdb1ce037708e669315a90"
+    }
+  ]
+}

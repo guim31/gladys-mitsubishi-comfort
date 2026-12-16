@@ -30,6 +30,19 @@ Gladys before reporting a problem.
 
 In scope: the code of this repository and the Docker image it publishes.
 
+What the integration handles:
+
+- `/data/kumo-state.json` (mode 600, the container's user only): for each
+  indoor unit found, its adapter address and serial, its local key (password
+  and crypto serial) and capabilities; the keys fetched from the Kumo cloud.
+  These keys open the local API of the units.
+- The Mitsubishi Comfort account (email and password) stays in the Gladys
+  configuration: it is sent only to the Kumo cloud
+  (`app-prod.kumocloud.com`, `socket-prod.kumocloud.com`, over HTTPS) to fetch
+  the keys, and never written to `/data` nor to the logs.
+- Network: plain HTTP to the adapters on the local network (the protocol of
+  the adapters, signed but not encrypted), HTTPS to the Kumo cloud.
+
 Out of scope: Gladys Assistant itself (see its
 [security policy](https://github.com/GladysAssistant/Gladys/security/policy)),
-and the third-party services and devices the integration talks to.
+the Kumo adapters, their firmware and the Kumo cloud.

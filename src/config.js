@@ -1,45 +1,117 @@
 // -----------------------------------------------------------------------------
-// Integration configuration.
-//
-// The configuration is filled in by the user in Gladys, from the `config_schema`
-// declared in `gladys-assistant-integration.json`. The SDK fetches it for you
-// (`gladys.getConfig()`) and notifies you of every change through
-// `gladys.onConfigUpdated()`.
-//
-// This module only provides defaults and normalizes the received object, so the
-// rest of the code never has to deal with `undefined`.
+// Integration configuration: defaults (they mirror the `default` values of the
+// manifest `config_schema`, see test/manifest.test.js) and normalization, so
+// the rest of the code never deals with strings, blanks or `undefined`.
 // -----------------------------------------------------------------------------
 
-// Defaults: they MUST stay consistent with the `default` values declared in the
-// `config_schema` of the manifest.
+export const LANGUAGES = ['en', 'fr', 'de', 'es'];
+
+// Seconds between two reads of every unit (`poll_interval` options).
+export const POLL_INTERVALS = [15, 30, 60];
+
 export const DEFAULT_CONFIG = {
-  latitude: 48.8566, // Paris
-  longitude: 2.3522,
-  unit: 'celsius', // 'celsius' | 'fahrenheit'
-  // Seconds between two reads of the polled sensors. Gladys polls at most once
-  // a minute: slower intervals are applied by skipping polls (see
-  // createPoller in src/devices/index.js).
-  poll_frequency: 300,
-  // Reserved key (NOT in config_schema): because the manifest declares both
-  // 'local' and 'cloud' in its `transports` field, Gladys shows a standard
-  // "Prefer the local connection" toggle and sends the user's choice here.
-  // Read-only for the integration; defaults to true.
-  GLADYS_PREFER_LOCAL: true,
+  hosts: '',
+  kumo_username: '',
+  poll_interval: '30',
+  language: 'fr',
 };
 
+const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+const MAX_HOSTS = 64;
+
+/** A dotted IPv4 address without leading zeros, or null. */
+export function normalizeIp(raw) {
+  const match = typeof raw === 'string' ? raw.trim().match(IPV4) : null;
+  if (!match || !match.slice(1).every((part) => Number(part) <= 255)) {
+    return null;
+  }
+  return match.slice(1).map(Number).join('.');
+}
+
 /**
- * Merge the user config with the defaults.
- * @param {Record<string, unknown>} raw config returned by the SDK
+ * Parse the adapter address list (commas, semicolons, spaces or new lines).
+ * @param {unknown} raw
+ * @returns {{ hosts: string[], invalid: string[] }}
+ */
+export function parseHosts(raw) {
+  const hosts = [];
+  const invalid = [];
+  const entries = typeof raw === 'string' ? raw.split(/[\s,;]+/) : [];
+  for (const entry of entries) {
+    if (!entry.trim()) {
+      continue;
+    }
+    const host = normalizeIp(entry);
+    if (!host) {
+      invalid.push(entry.trim().slice(0, 40));
+    } else if (!hosts.includes(host) && hosts.length < MAX_HOSTS) {
+      hosts.push(host);
+    }
+  }
+  return { hosts, invalid };
+}
+
+/**
+ * Parse the keys typed by hand: one entry per unit, `IP,password,cryptoSerial`
+ * (the base64 password and hex crypto serial of pykumo's `kumo_cfg.json`),
+ * entries separated by semicolons, spaces or new lines.
+ * @returns {{ keys: Array<{ host: string, password: string, cryptoSerial: string }>, invalid: number }}
+ *   `invalid` counts the entries ignored (never echoed: they hold secrets)
+ */
+export function parseManualKeys(raw) {
+  const keys = [];
+  let invalid = 0;
+  const entries = typeof raw === 'string' ? raw.split(/[\s;]+/) : [];
+  for (const entry of entries) {
+    if (!entry.trim()) {
+      continue;
+    }
+    const [ip, password, cryptoSerial, ...rest] = entry.split(',').map((part) => part.trim());
+    const host = normalizeIp(ip ?? '');
+    if (
+      !host ||
+      rest.length > 0 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(password ?? '') ||
+      !/^[0-9a-fA-F]{18,}$/.test(cryptoSerial ?? '')
+    ) {
+      invalid += 1;
+      continue;
+    }
+    if (!keys.some((key) => key.host === host) && keys.length < MAX_HOSTS) {
+      keys.push({ host, password, cryptoSerial: cryptoSerial.toLowerCase() });
+    }
+  }
+  return { keys, invalid };
+}
+
+const text = (value) => (typeof value === 'string' ? value.trim() : '');
+
+/**
+ * @param {Record<string, unknown>} raw the configuration returned by the SDK
  */
 export function normalizeConfig(raw = {}) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const { hosts, invalid } = parseHosts(
+    typeof source.hosts === 'string' ? source.hosts : DEFAULT_CONFIG.hosts,
+  );
+  const manual = parseManualKeys(source.manual_keys);
+  for (const key of manual.keys) {
+    if (!hosts.includes(key.host)) {
+      hosts.push(key.host);
+    }
+  }
+  const interval = Number(source.poll_interval ?? DEFAULT_CONFIG.poll_interval);
+  const username = text(source.kumo_username);
+  const password = typeof source.kumo_password === 'string' ? source.kumo_password : '';
   return {
-    ...DEFAULT_CONFIG,
-    ...raw,
-    // Force the types: config may arrive as strings from a form.
-    latitude: Number(raw.latitude ?? DEFAULT_CONFIG.latitude),
-    longitude: Number(raw.longitude ?? DEFAULT_CONFIG.longitude),
-    poll_frequency: Number(raw.poll_frequency ?? DEFAULT_CONFIG.poll_frequency),
-    // The preference is a boolean; anything but an explicit false means true.
-    GLADYS_PREFER_LOCAL: raw.GLADYS_PREFER_LOCAL !== false,
+    hosts,
+    invalidHosts: invalid,
+    manualKeys: manual.keys,
+    invalidKeys: manual.invalid,
+    account: username && password ? { username, password } : null,
+    pollSeconds: POLL_INTERVALS.includes(interval)
+      ? interval
+      : Number(DEFAULT_CONFIG.poll_interval),
+    language: LANGUAGES.includes(source.language) ? source.language : DEFAULT_CONFIG.language,
   };
 }
