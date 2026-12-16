@@ -106,6 +106,14 @@ export const ERROR_TEXT = {
 /** The multi-language text of an error key (ERROR_TEXT), `value` when unknown. */
 export const errorText = (key) => ERROR_TEXT[key] ?? ERROR_TEXT.value;
 
+/** After a partial "turn all off": the units that may still run. */
+export const stillOnText = (names) => ({
+  en: `Not turned off: ${names}.`,
+  fr: `Non éteintes : ${names}.`,
+  de: `Nicht ausgeschaltet: ${names}.`,
+  es: `No apagadas: ${names}.`,
+});
+
 const MAX_LISTED = 8;
 
 // The pieces of the "Search" report, one table per language.

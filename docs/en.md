@@ -123,7 +123,7 @@ temperature.
 
 **Turn off every indoor unit** turns off every unit added to Gladys that is on,
 including the units added after the scene was written. Output: how many were
-turned off. It fails (in red) when no unit is in Gladys yet.
+turned off. A unit shown unreachable is skipped. It fails (in red) when no unit is in Gladys yet.
 
 ### Scene ideas
 

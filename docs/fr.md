@@ -131,7 +131,7 @@ requête. Sortie : la température ambiante.
 
 **Éteindre toutes les unités intérieures** éteint toutes les unités ajoutées à
 Gladys qui sont allumées, y compris celles ajoutées après l'écriture de la
-scène. Sortie : le nombre d'unités éteintes. Elle échoue (en rouge) tant
+scène. Sortie : le nombre d'unités éteintes. Une unité injoignable est ignorée. Elle échoue (en rouge) tant
 qu'aucune unité n'est dans Gladys.
 
 ### Idées de scènes

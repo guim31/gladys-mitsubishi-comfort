@@ -439,7 +439,7 @@ test('an adapter error on a command comes back in red, in every language', async
   assert.equal(ack.error.fr, "L'unité intérieure a refusé la commande.");
   const scene = await world.fake.sceneAction('turn_off_all', {});
   assert.equal(scene.success, false);
-  assert.equal(scene.error.de, 'Die Inneneinheit hat den Befehl abgelehnt.');
+  assert.match(scene.error.de, /^Die Inneneinheit hat den Befehl abgelehnt\. Nicht ausgeschaltet/);
 });
 
 test('a mode change reads the unit first: on by remote, it applies; unreachable, it fails', async (t) => {
@@ -494,4 +494,91 @@ test('auto mode: both setpoints stay on the 0.5 °C grid', async (t) => {
   const world = await created(t, { units: [unit] });
   await setValue(world, unit, F.TARGET, 22);
   assert.deepEqual([unit.status.spHeat, unit.status.spCool], [21.5, 23]);
+});
+
+// --- Second review ---------------------------------------------------------------
+
+test('turn_off_all leaves out a unit shown unreachable, and succeeds for the others', async (t) => {
+  const units = [new FakeKumo(SENSOR, '192.0.2.10'), new FakeKumo(MHK2, '192.0.2.11')];
+  const world = await created(t, { units });
+  const [on, unplugged] = units;
+  unplugged.online = false;
+  await world.hub.pollAll();
+  await world.hub.pollAll();
+  await world.hub.idle();
+  const ack = await world.fake.sceneAction('turn_off_all', {});
+  assert.equal(ack.success, true);
+  assert.equal(on.status.mode, 'off');
+});
+
+test('a setpoint goes to the mode the unit is in now, not the cached one', async (t) => {
+  const unit = new FakeKumo(SENSOR, '192.0.2.10');
+  const world = await created(t, { units: [unit] });
+  const heat = unit.status.spHeat;
+  unit.status.mode = 'cool'; // changed by the remote, not read yet
+  await setValue(world, unit, F.TARGET, 24);
+  assert.equal(unit.status.spCool, 24);
+  assert.equal(unit.status.spHeat, heat);
+});
+
+test('"on" keeps the mode a remote started instead of the remembered one', async (t) => {
+  const unit = new FakeKumo(SENSOR, '192.0.2.10');
+  const world = await created(t, { units: [unit] });
+  await setValue(world, unit, F.POWER, 0); // remembered: heat
+  unit.status.mode = 'cool'; // turned on by the remote, not read yet
+  await setValue(world, unit, F.POWER, 1);
+  assert.equal(unit.status.mode, 'cool');
+});
+
+test('a unit whose address now answers for another unit is shown unreachable', async (t) => {
+  const units = [new FakeKumo(SENSOR, '192.0.2.10'), new FakeKumo(MHK2, '192.0.2.11')];
+  const world = await created(t, { units });
+  const [a, b] = units;
+  b.online = false;
+  await world.hub.pollAll();
+  await world.hub.pollAll();
+  await world.hub.idle();
+  // DHCP gives the address of A (gone, not polled yet) to B.
+  [a.keys, a.tree] = [b.keys, b.tree];
+  await world.hub.rediscover();
+  const record = (unit) => world.hub.records.get(unit.serial);
+  assert.equal(record(b).host, '192.0.2.10');
+  assert.equal(record(b).reachable, true);
+  assert.equal(record(a).reachable, false);
+});
+
+test('a search during a passing silence does not mark the unit lost at once', async (t) => {
+  const unit = new FakeKumo(SENSOR, '192.0.2.10');
+  const world = await created(t, { units: [unit] });
+  const record = world.hub.records.get(unit.serial);
+  unit.online = false;
+  await world.hub.rediscover();
+  assert.equal(record.reachable, true, 'one silence');
+  await world.hub.rediscover();
+  assert.equal(record.reachable, false, 'two in a row');
+});
+
+test('a partial "turn all off" names the units left running', async (t) => {
+  const units = [new FakeKumo(SENSOR, '192.0.2.10'), new FakeKumo(MHK2, '192.0.2.11')];
+  const world = await created(t, { units });
+  units[1].writeError = 'invalid_value';
+  const ack = await world.fake.sceneAction('turn_off_all', {});
+  assert.equal(ack.success, false);
+  assert.match(ack.error.fr, /refusé la commande\. Non éteintes : Mitsubishi F7A8B9\.$/);
+  assert.equal(units[0].status.mode, 'off');
+});
+
+test('a bug during a command comes back in red, and a mode change reads the status only', async (t) => {
+  const unit = new FakeKumo(SENSOR, '192.0.2.10');
+  const world = await created(t, { units: [unit] });
+  const before = unit.requests.length;
+  await setValue(world, unit, F.MODE, AC_MODE.COOLING);
+  const reads = unit.requests.slice(before).filter((entry) => entry.kind === 'read');
+  assert.equal(reads.length, 1, 'no humidity read');
+  t.mock.method(world.hub.client, 'write', async () => {
+    throw new TypeError('boom');
+  });
+  const ack = await setValue(world, unit, F.FAN, 3);
+  assert.equal(ack.success, false);
+  assert.equal(ack.error.fr, "L'unité intérieure a refusé la commande.");
 });

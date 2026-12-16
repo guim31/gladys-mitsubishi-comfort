@@ -131,7 +131,7 @@ Anfrage. Ausgabe: die Raumtemperatur.
 
 **Alle Inneneinheiten ausschalten** schaltet alle eingeschalteten Einheiten in
 Gladys aus, auch die, die nach dem Erstellen der Szene hinzugefügt wurden.
-Ausgabe: wie viele ausgeschaltet wurden. Die Aktion schlägt fehl (in Rot), solange
+Ausgabe: wie viele ausgeschaltet wurden. Eine nicht erreichbare Einheit wird übersprungen. Die Aktion schlägt fehl (in Rot), solange
 keine Einheit in Gladys ist.
 
 ### Szenenideen

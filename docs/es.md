@@ -131,7 +131,7 @@ Salida: la temperatura ambiente.
 
 **Apagar todas las unidades interiores** apaga todas las unidades añadidas a
 Gladys que estén encendidas, incluidas las añadidas después de crear la
-escena. Salida: cuántas se han apagado. Falla (en rojo) mientras no haya
+escena. Salida: cuántas se han apagado. Una unidad inaccesible se omite. Falla (en rojo) mientras no haya
 ninguna unidad en Gladys.
 
 ### Ideas de escenas

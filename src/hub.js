@@ -41,7 +41,7 @@ import {
 import { CloudError, KumoCloud } from './kumo/cloud.js';
 import { STATUS_PATH, humidityOf, probeUnit, readUnit } from './kumo/unit.js';
 import { ProblemLog } from './problems.js';
-import { ActionFailure, CONNECTION_TEXT, errorText } from './texts.js';
+import { ActionFailure, CONNECTION_TEXT, errorText, stillOnText } from './texts.js';
 
 const logger = createLogger({ name: 'kumo-hub' });
 
@@ -117,6 +117,10 @@ function failure(err) {
   if (kind === 'unreachable' || kind === 'auth' || kind === 'busy') {
     return new ActionFailure(errorText(kind));
   }
+  if (!kind) {
+    // Not an exchange with the unit: a bug, worth a trace in the logs.
+    logger.error('Unexpected error during a command', err);
+  }
   // Anything else (an adapter error, an unexpected answer): still in red, in
   // every language.
   return new ActionFailure(errorText('refused'));
@@ -164,6 +168,9 @@ export class KumoHub {
     this.polling = null;
     this.discovering = null;
     this.queuedDiscovery = null;
+    // Addresses probed and units found by the last discovery round.
+    this.probedThisRound = new Set();
+    this.adoptedThisRound = new Set();
     this.lastLostRescan = 0;
     this.stopped = false;
     this.problems = new ProblemLog(logger);
@@ -413,6 +420,7 @@ export class KumoHub {
       );
       hosts = hosts.filter((host) => !answering.has(host));
     }
+    this.probedThisRound = new Set(hosts);
     this.adoptedThisRound = new Set();
     let results = await Promise.all(hosts.map((host) => this.probeHost(host)));
     const keyless = hosts.filter((_, index) => results[index] === 'nokey');
@@ -426,17 +434,22 @@ export class KumoHub {
       });
     }
     for (const record of this.records.values()) {
-      const result = hosts.includes(record.host) ? this.hostResults.get(record.host) : null;
-      if (record.reachable === null && result !== 'ok') {
+      const result = hosts.includes(record.host)
+        ? (this.hostResults.get(record.host) ?? null)
+        : null;
+      // Its address probed, but this unit not found there: silent, refusing
+      // its keys, or answered by another unit (DHCP gave it the address).
+      const missing = result !== null && !this.adoptedThisRound.has(record.serial);
+      if (record.reachable === null && (result === null || missing)) {
         // Known from /data, silent since the start: unreachable, no event.
         record.reachable = false;
-      } else if (
-        record.reachable === true &&
-        result &&
-        result !== 'ok' &&
-        !this.adoptedThisRound.has(record.serial)
-      ) {
-        // Silent, or another unit (with other keys) took its address.
+      } else if (record.reachable === true && missing) {
+        // Another unit at its address is certain; silence or a refused key
+        // may be passing (busy adapter): lost after as many as a poll needs.
+        record.failures += 1;
+        if (result !== 'ok' && record.failures < this.timings.unreachableAfter) {
+          continue;
+        }
         record.reachable = false;
         logger.info(`${this.label(record)} no longer answers at ${record.host}`);
         await this.publishTransports([record]);
@@ -566,7 +579,7 @@ export class KumoHub {
       }
       serial = fallbackSerial(candidate.cryptoSerial);
     }
-    this.adoptedThisRound?.add(serial);
+    this.adoptedThisRound.add(serial);
     let record = this.records.get(serial);
     if (!record) {
       record = this.createRecord({
@@ -943,7 +956,11 @@ export class KumoHub {
   async freshStatus(record) {
     let reading;
     try {
-      reading = await readUnit(this.client, record.host, record, record.caps);
+      // The status only: the humidity has no say in a command.
+      reading = await readUnit(this.client, record.host, record, {
+        ...record.caps,
+        humiditySource: null,
+      });
     } catch (err) {
       if (err.kind === 'unreachable') {
         await this.failed(record);
@@ -964,9 +981,14 @@ export class KumoHub {
     const key = feature?.external_id?.startsWith(prefix)
       ? feature.external_id.slice(prefix.length)
       : null;
-    if (key === FEATURE_KEYS.MODE) {
-      // Remembered or applied depending on the unit being on: not on a
-      // cache that may predate a remote control.
+    if (
+      key === FEATURE_KEYS.MODE ||
+      key === FEATURE_KEYS.TARGET ||
+      (key === FEATURE_KEYS.POWER && Number(value) > 0)
+    ) {
+      // These depend on the current mode (a mode applied or only remembered,
+      // the setpoint of that mode, the mode "on" resumes): not on a cache
+      // that may predate a remote control.
       await this.freshStatus(record);
     }
     let command;
@@ -1007,6 +1029,10 @@ export class KumoHub {
   /** Turn a unit on or off (the widget). */
   async switchPower(deviceExternalId, on) {
     const record = this.require(deviceExternalId);
+    if (on) {
+      // Already on by the remote: keep its mode rather than the remembered one.
+      await this.freshStatus(record);
+    }
     const { values } = commandFor(record, FEATURE_KEYS.POWER, on ? 1 : 0);
     logger.info(`${this.label(record)}: turned ${on ? 'on' : 'off'}`);
     await this.send(record, values);
@@ -1022,16 +1048,30 @@ export class KumoHub {
     if (created.length === 0) {
       throw new ActionFailure(errorText('noDevice'));
     }
-    // Every unit, whatever the cache says (a remote may have turned one on
-    // since the last reading): "off" is harmless to a unit already off.
-    const wasOn = created.filter((record) => isOn(record.status) !== false);
-    logger.info(`Turning off ${created.length} Mitsubishi indoor unit(s)`);
+    // Every answering unit, whatever the cache says (a remote may have turned
+    // one on since the last reading): "off" is harmless to a unit already
+    // off. A unit known unreachable (unplugged for the season) is left out:
+    // it would turn every run of the action red, after the timeouts.
+    const targets = created.filter((record) => record.reachable !== false);
+    const wasOn = targets.filter((record) => isOn(record.status) !== false);
+    logger.info(`Turning off ${targets.length} Mitsubishi indoor unit(s)`);
     const results = await Promise.allSettled(
-      created.map((record) => this.send(record, { mode: KUMO_MODES.OFF })),
+      targets.map((record) => this.send(record, { mode: KUMO_MODES.OFF })),
     );
     const rejected = results.find((result) => result.status === 'rejected');
     if (rejected) {
-      throw failure(rejected.reason);
+      // Say which ones may still run, after the reason.
+      const names = targets
+        .filter((_, index) => results[index].status === 'rejected')
+        .map((record) => this.label(record))
+        .join(', ');
+      const reason = failure(rejected.reason).message;
+      const left = stillOnText(names);
+      throw new ActionFailure(
+        Object.fromEntries(
+          Object.keys(left).map((language) => [language, `${reason[language]} ${left[language]}`]),
+        ),
+      );
     }
     return wasOn.length;
   }
@@ -1047,7 +1087,11 @@ export class KumoHub {
       devices: [...this.records.values()].map((record) => ({
         name: this.label(record),
         host: record.host,
-        reachable: record.reachable === true,
+        // What this search saw: the badge waits for a second silence, the
+        // report does not.
+        reachable:
+          record.reachable === true &&
+          (!this.probedThisRound.has(record.host) || this.adoptedThisRound.has(record.serial)),
       })),
       silentHosts: hosts.filter(
         (host) => !unitHosts.has(host) && this.hostResults.get(host) === 'unreachable',
