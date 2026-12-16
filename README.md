@@ -131,6 +131,9 @@ node scripts/fake-adapter.mjs ductless-sensor 8080   # a simulated adapter
   contributors (MIT): the local protocol, the signature, the cloud key
   retrieval, the fan speed and mode quirks, and the shape of the test
   fixtures. The signature is a port of pykumo's `_token`.
+- Cover: the Mitsubishi Electric logo from
+  [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Mitsubishi_Electric_logo.svg)
+  (public domain, trademark of its owner), shown in white.
 - Built from the official
   [Gladys integration template](https://github.com/GladysAssistant/integration-template-js).
 
